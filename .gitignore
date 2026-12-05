@@ -1,3 +1,15 @@
-.env
+venv/
+env/
 .venv/
-*.sqlite3
+.env
+__pycache__/
+*.pyc
+*.pyo
+*.log
+db.sqlite3
+staticfiles/
+media/
+src/core/migrations
+.idea/
+.DS_Storewhi
+Thumbs.db
