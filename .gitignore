@@ -9,7 +9,7 @@ __pycache__/
 db.sqlite3
 staticfiles/
 media/
-src/core/migrations
+node_modules/
 .idea/
-.DS_Storewhi
+.DS_Store
 Thumbs.db
