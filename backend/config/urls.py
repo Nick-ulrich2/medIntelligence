@@ -19,12 +19,12 @@ from django.urls import include, path
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('core/', include('core.urls')),
-    path('comptes/', include('comptes.urls')),
-    path('geo/', include('geo.urls')),
-    path('catalogue/', include('catalogue.urls')),
-    path('ordres/', include('ordres.urls')),
-    path('paiements/', include('paiements.urls')),
-    path('quotes/', include('quotes.urls')),
-    path('notifications/', include('notifications.urls')),
+    path('core/', include('core.api.urls')),
+    path('comptes/', include('comptes.api.urls')),
+    path('geo/', include('geo.api.urls')),
+    path('catalogue/', include('catalogue.api.urls')),
+    path('ordres/', include('ordres.api.urls')),
+    path('paiements/', include('paiements.api.urls')),
+    path('quotes/', include('quotes.api.urls')),
+    path('notifications/', include('notifications.api.urls')),
 ]
