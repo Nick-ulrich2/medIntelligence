@@ -49,7 +49,7 @@ class Utilisateur(AbstractBaseUser, PermissionsMixin):
     email = models.EmailField(_('adresse e-mail'), unique=True)
     prenom = models.CharField(_('prénom'), max_length=150)
     nom = models.CharField(_('nom'), max_length=150)
-    telephone = models.CharField(_('téléphone'), max_length=20, blank=True)
+    telephone = models.CharField(_('téléphone'), max_length=20)
     role = models.CharField(_('rôle'), max_length=20, choices=Role.choices, default=Role.PATIENT)
     email_verifie = models.BooleanField(_('e-mail vérifié'), default=False)
     is_active = models.BooleanField(_('actif'), default=True)
@@ -60,7 +60,7 @@ class Utilisateur(AbstractBaseUser, PermissionsMixin):
 
     USERNAME_FIELD = 'email'
     EMAIL_FIELD = 'email'
-    REQUIRED_FIELDS = ['prenom', 'nom']
+    REQUIRED_FIELDS = ['prenom', 'nom', 'telephone']
 
     class Meta:
         verbose_name = _('utilisateur')
@@ -157,6 +157,7 @@ class CodeEmail(models.Model):
     class Objet(models.TextChoices):
         VERIFICATION_EMAIL = 'verification_email', _("Vérification de l'e-mail")
         REINITIALISATION_MOT_DE_PASSE = 'reinitialisation_mdp', _('Réinitialisation du mot de passe')
+        CONNEXION = 'connexion', _('Connexion par code')
 
     utilisateur = models.ForeignKey(
         settings.AUTH_USER_MODEL,
