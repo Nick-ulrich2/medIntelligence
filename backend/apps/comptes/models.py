@@ -1,55 +1,98 @@
 from datetime import timedelta
 
+import phonenumbers
 from django.conf import settings
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+# Pays utilisé quand un numéro est saisi sans indicatif (ex. « 690 00 00 00 »).
+REGION_TELEPHONE_PAR_DEFAUT = 'CM'
+
+
+def normaliser_telephone(valeur):
+    """Renvoie le numéro au format international E.164 (ex. « +237690000000 »).
+
+    Lève ValidationError si le numéro n'est pas valide.
+    """
+    try:
+        numero = phonenumbers.parse(str(valeur), REGION_TELEPHONE_PAR_DEFAUT)
+    except phonenumbers.NumberParseException:
+        numero = None
+    if numero is None or not phonenumbers.is_valid_number(numero):
+        raise ValidationError(_('Numéro de téléphone invalide.'), code='telephone_invalide')
+    return phonenumbers.format_number(numero, phonenumbers.PhoneNumberFormat.E164)
+
+
+def valider_telephone(valeur):
+    normaliser_telephone(valeur)
+
 
 class GestionnaireUtilisateur(BaseUserManager):
-    """Création des comptes : l'e-mail sert d'identifiant de connexion."""
+    """Création des comptes : le téléphone sert d'identifiant de connexion,
+    l'e-mail sert à recevoir les codes (pas de SMS)."""
 
     use_in_migrations = True
 
-    def _creer(self, email, password, **champs):
+    def _creer(self, telephone, email, password, **champs):
+        if not telephone:
+            raise ValueError(_('Le numéro de téléphone est obligatoire.'))
         if not email:
             raise ValueError(_("L'adresse e-mail est obligatoire."))
-        email = self.normalize_email(email).lower()
-        utilisateur = self.model(email=email, **champs)
+        utilisateur = self.model(
+            telephone=normaliser_telephone(telephone),
+            email=self.normalize_email(email).lower(),
+            **champs,
+        )
         utilisateur.set_password(password)
         utilisateur.save(using=self._db)
         return utilisateur
 
-    def create_user(self, email, password=None, **champs):
+    def create_user(self, telephone, email, password=None, **champs):
         champs.setdefault('role', Utilisateur.Role.PATIENT)
         champs.setdefault('is_staff', False)
         champs.setdefault('is_superuser', False)
-        return self._creer(email, password, **champs)
+        return self._creer(telephone, email, password, **champs)
 
-    def create_superuser(self, email, password=None, **champs):
+    def create_superuser(self, telephone, email, password=None, **champs):
         champs.setdefault('role', Utilisateur.Role.ADMINISTRATEUR)
         champs.setdefault('is_staff', True)
         champs.setdefault('is_superuser', True)
         champs.setdefault('email_verifie', True)
         if not champs['is_staff'] or not champs['is_superuser']:
             raise ValueError(_('Un superutilisateur doit avoir is_staff et is_superuser.'))
-        return self._creer(email, password, **champs)
+        return self._creer(telephone, email, password, **champs)
+
+    def get_by_natural_key(self, telephone):
+        # Retrouve le compte même si le numéro est saisi sans indicatif ou avec des espaces.
+        try:
+            telephone = normaliser_telephone(telephone)
+        except ValidationError:
+            pass
+        return super().get_by_natural_key(telephone)
 
 
 class Utilisateur(AbstractBaseUser, PermissionsMixin):
-    """Compte de connexion (EP-01). Connexion par e-mail et mot de passe."""
+    """Compte de connexion (EP-01). Connexion par téléphone et mot de passe."""
 
     class Role(models.TextChoices):
         PATIENT = 'patient', _('Patient')
         COORDINATRICE = 'coordinatrice', _('Coordinatrice')
         ADMINISTRATEUR = 'administrateur', _('Administrateur')
 
+    telephone = models.CharField(
+        _('téléphone'),
+        max_length=16,
+        unique=True,
+        validators=[valider_telephone],
+        help_text=_('Enregistré au format international, ex. +237690000000.'),
+    )
     email = models.EmailField(_('adresse e-mail'), unique=True)
     prenom = models.CharField(_('prénom'), max_length=150)
     nom = models.CharField(_('nom'), max_length=150)
-    telephone = models.CharField(_('téléphone'), max_length=20)
     role = models.CharField(_('rôle'), max_length=20, choices=Role.choices, default=Role.PATIENT)
     email_verifie = models.BooleanField(_('e-mail vérifié'), default=False)
     is_active = models.BooleanField(_('actif'), default=True)
@@ -58,9 +101,9 @@ class Utilisateur(AbstractBaseUser, PermissionsMixin):
 
     objects = GestionnaireUtilisateur()
 
-    USERNAME_FIELD = 'email'
+    USERNAME_FIELD = 'telephone'
     EMAIL_FIELD = 'email'
-    REQUIRED_FIELDS = ['prenom', 'nom', 'telephone']
+    REQUIRED_FIELDS = ['email', 'prenom', 'nom']
 
     class Meta:
         verbose_name = _('utilisateur')
@@ -70,7 +113,14 @@ class Utilisateur(AbstractBaseUser, PermissionsMixin):
         ]
 
     def __str__(self):
-        return self.email
+        return self.telephone
+
+    def clean(self):
+        super().clean()
+        if self.telephone:
+            self.telephone = normaliser_telephone(self.telephone)
+        if self.email:
+            self.email = self.__class__.objects.normalize_email(self.email).lower()
 
     def get_full_name(self):
         return f'{self.prenom} {self.nom}'.strip()
@@ -85,7 +135,13 @@ class Beneficiaire(models.Model):
     prenom = models.CharField(_('prénom'), max_length=150)
     nom = models.CharField(_('nom'), max_length=150)
     date_naissance = models.DateField(_('date de naissance'), null=True, blank=True)
-    telephone = models.CharField(_('téléphone'), max_length=20, blank=True)
+    telephone = models.CharField(
+        _('téléphone'),
+        max_length=16,
+        blank=True,
+        validators=[valider_telephone],
+        help_text=_('Enregistré au format international, ex. +237690000000.'),
+    )
     # Renseigné seulement pour la fiche « moi-même » du titulaire du compte.
     compte = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -110,6 +166,11 @@ class Beneficiaire(models.Model):
 
     def __str__(self):
         return f'{self.prenom} {self.nom}'.strip()
+
+    def clean(self):
+        super().clean()
+        if self.telephone:
+            self.telephone = normaliser_telephone(self.telephone)
 
 
 class LienAidant(models.Model):
