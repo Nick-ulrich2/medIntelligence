@@ -9,6 +9,8 @@ from django.db.models.functions import Lower
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from core.models import ModeleHorodate
+
 # Pays utilisé quand un numéro est saisi sans indicatif (ex. « 690 00 00 00 »).
 REGION_TELEPHONE_PAR_DEFAUT = 'CM'
 
@@ -129,7 +131,7 @@ class Utilisateur(AbstractBaseUser, PermissionsMixin):
         return self.prenom
 
 
-class Beneficiaire(models.Model):
+class Beneficiaire(ModeleHorodate):
     """Personne qui reçoit les soins : le patient lui-même ou un proche (US-104)."""
 
     prenom = models.CharField(_('prénom'), max_length=150)
@@ -157,8 +159,6 @@ class Beneficiaire(models.Model):
         related_name='beneficiaires',
         verbose_name=_('aidants'),
     )
-    date_creation = models.DateTimeField(_('date de création'), auto_now_add=True)
-    date_modification = models.DateTimeField(_('date de modification'), auto_now=True)
 
     class Meta:
         verbose_name = _('bénéficiaire')
@@ -173,7 +173,7 @@ class Beneficiaire(models.Model):
             self.telephone = normaliser_telephone(self.telephone)
 
 
-class LienAidant(models.Model):
+class LienAidant(ModeleHorodate):
     """Lien entre un compte (l'aidant) et un bénéficiaire dont il commande les soins."""
 
     class Relation(models.TextChoices):
@@ -196,7 +196,6 @@ class LienAidant(models.Model):
         verbose_name=_('bénéficiaire'),
     )
     relation = models.CharField(_('relation'), max_length=20, choices=Relation.choices)
-    date_creation = models.DateTimeField(_('date de création'), auto_now_add=True)
 
     class Meta:
         verbose_name = _("lien d'aidant")
@@ -209,7 +208,7 @@ class LienAidant(models.Model):
         return f'{self.aidant} → {self.beneficiaire} ({self.get_relation_display()})'
 
 
-class CodeEmail(models.Model):
+class CodeEmail(ModeleHorodate):
     """Code à usage unique envoyé par e-mail : 6 chiffres, 10 minutes, 5 essais."""
 
     DUREE_VALIDITE = timedelta(minutes=10)
@@ -230,7 +229,6 @@ class CodeEmail(models.Model):
     # Le code n'est jamais stocké en clair.
     code_hache = models.CharField(_('code haché'), max_length=128)
     nombre_essais = models.PositiveSmallIntegerField(_("nombre d'essais"), default=0)
-    date_creation = models.DateTimeField(_('date de création'), auto_now_add=True)
     date_expiration = models.DateTimeField(_("date d'expiration"))
     date_utilisation = models.DateTimeField(_("date d'utilisation"), null=True, blank=True)
 
