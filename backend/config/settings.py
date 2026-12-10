@@ -58,7 +58,7 @@ INSTALLED_APPS = [
     'catalogue',
     'ordres',
     'paiements',
-    'quotes',
+    'devis',
     'notifications',
 ]
 
