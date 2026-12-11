@@ -63,6 +63,9 @@ class Utilisateur(AbstractBaseUser, PermissionsMixin):
         PATIENT = 'patient', _('Patient')
         COORDINATRICE = 'coordinatrice', _('Coordinatrice')
         ADMINISTRATEUR = 'administrateur', _('Administrateur')
+        # Compte unique de l'équipe pour les commandes reçues par téléphone ou WhatsApp
+        # (clients sans e-mail, enregistrés comme bénéficiaires de ce compte).
+        GUICHET = 'guichet', _('Guichet (téléphone / WhatsApp)')
 
     telephone = models.CharField(
         _('téléphone'),
