@@ -91,7 +91,7 @@ class Soin(ModeleHorodate):
     ordre = models.PositiveSmallIntegerField(_("ordre d'affichage"), default=0)
     visible = models.BooleanField(
         _('visible'),
-        default=False,
+        default=True,
         help_text=_('Un soin masqué n\'apparaît pas sur le site et ne peut pas être commandé.'),
     )
 
