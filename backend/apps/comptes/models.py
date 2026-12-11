@@ -1,6 +1,5 @@
 from datetime import timedelta
 
-import phonenumbers
 from django.conf import settings
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.core.exceptions import ValidationError
@@ -10,27 +9,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from core.models import ModeleHorodate
-
-# Pays utilisé quand un numéro est saisi sans indicatif (ex. « 690 00 00 00 »).
-REGION_TELEPHONE_PAR_DEFAUT = 'CM'
-
-
-def normaliser_telephone(valeur):
-    """Renvoie le numéro au format international E.164 (ex. « +237690000000 »).
-
-    Lève ValidationError si le numéro n'est pas valide.
-    """
-    try:
-        numero = phonenumbers.parse(str(valeur), REGION_TELEPHONE_PAR_DEFAUT)
-    except phonenumbers.NumberParseException:
-        numero = None
-    if numero is None or not phonenumbers.is_valid_number(numero):
-        raise ValidationError(_('Numéro de téléphone invalide.'), code='telephone_invalide')
-    return phonenumbers.format_number(numero, phonenumbers.PhoneNumberFormat.E164)
-
-
-def valider_telephone(valeur):
-    normaliser_telephone(valeur)
+from core.telephone import normaliser_telephone, valider_telephone
 
 
 class GestionnaireUtilisateur(BaseUserManager):
