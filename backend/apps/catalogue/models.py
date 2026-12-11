@@ -83,6 +83,11 @@ class Soin(ModeleHorodate):
         default=False,
         help_text=_("Affiché au patient : il doit présenter une ordonnance ou l'avis du médecin."),
     )
+    majoration_horaire_applicable = models.BooleanField(
+        _('majoration de soirée et de nuit applicable'),
+        default=True,
+        help_text=_('Décocher pour les gardes-malades : seule la majoration du dimanche et des jours fériés s\'applique.'),
+    )
     nombre_visites = models.PositiveSmallIntegerField(
         _('nombre de visites'),
         default=1,
@@ -148,3 +153,19 @@ class Soin(ModeleHorodate):
         if unite_debut == unite_fin:
             return f'{debut} – {fin} {unite_fin}'
         return f'{debut} {unite_debut} – {fin} {unite_fin}'
+
+
+class JourFerie(ModeleHorodate):
+    """Jour férié : majoré comme un dimanche. À compléter chaque année dans l'admin
+    (certaines fêtes, comme l'Ascension ou l'Aïd, changent de date)."""
+
+    date = models.DateField(_('date'), unique=True)
+    nom = models.CharField(_('nom'), max_length=100)
+
+    class Meta:
+        verbose_name = _('jour férié')
+        verbose_name_plural = _('jours fériés')
+        ordering = ['date']
+
+    def __str__(self):
+        return f'{self.nom} ({self.date:%d/%m/%Y})'
