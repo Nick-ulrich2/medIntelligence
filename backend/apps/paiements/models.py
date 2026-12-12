@@ -134,7 +134,7 @@ class Paiement(ModeleHorodate):
             ),
             models.CheckConstraint(
                 condition=~Q(statut='rembourse') | (
-                    Q(montant_rembourse__gt=0)
+                    Q(montant_rembourse__isnull=False, montant_rembourse__gt=0)
                     & Q(montant_rembourse__lte=F('montant'))
                     & ~Q(motif_remboursement='')
                 ),
