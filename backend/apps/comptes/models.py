@@ -9,7 +9,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from core.models import ModeleHorodate
-from core.telephone import normaliser_telephone, valider_telephone
+from core.telephone import normaliser_telephone, normaliser_telephone_si_valide, valider_telephone
 
 
 class GestionnaireUtilisateur(BaseUserManager):
@@ -73,8 +73,13 @@ class Utilisateur(AbstractBaseUser, PermissionsMixin):
         unique=True,
         validators=[valider_telephone],
         help_text=_('Enregistré au format international, ex. +237690000000.'),
+        error_messages={'unique': _('Ce numéro est déjà utilisé par un compte.')},
     )
-    email = models.EmailField(_('adresse e-mail'), unique=True)
+    email = models.EmailField(
+        _('adresse e-mail'),
+        unique=True,
+        error_messages={'unique': _('Cette adresse e-mail est déjà utilisée par un compte.')},
+    )
     prenom = models.CharField(_('prénom'), max_length=150)
     nom = models.CharField(_('nom'), max_length=150)
     role = models.CharField(_('rôle'), max_length=20, choices=Role.choices, default=Role.PATIENT)
@@ -102,7 +107,7 @@ class Utilisateur(AbstractBaseUser, PermissionsMixin):
     def clean(self):
         super().clean()
         if self.telephone:
-            self.telephone = normaliser_telephone(self.telephone)
+            self.telephone = normaliser_telephone_si_valide(self.telephone)
         if self.email:
             self.email = self.__class__.objects.normalize_email(self.email).lower()
 
@@ -152,7 +157,7 @@ class Beneficiaire(ModeleHorodate):
     def clean(self):
         super().clean()
         if self.telephone:
-            self.telephone = normaliser_telephone(self.telephone)
+            self.telephone = normaliser_telephone_si_valide(self.telephone)
 
 
 class LienAidant(ModeleHorodate):
@@ -191,10 +196,10 @@ class LienAidant(ModeleHorodate):
 
 
 class CodeEmail(ModeleHorodate):
-    """Code à usage unique envoyé par e-mail : 6 chiffres, 10 minutes, 5 essais."""
+    """Code à usage unique envoyé par e-mail : 6 chiffres, 10 minutes, 3 essais."""
 
     DUREE_VALIDITE = timedelta(minutes=10)
-    ESSAIS_MAX = 5
+    ESSAIS_MAX = 3
 
     class Objet(models.TextChoices):
         VERIFICATION_EMAIL = 'verification_email', _("Vérification de l'e-mail")
@@ -241,6 +246,7 @@ class Consentement(models.Model):
     """Historique daté des consentements : chaque accord ou retrait ajoute une ligne."""
 
     class Type(models.TextChoices):
+        CGU = 'cgu', _("Acceptation des conditions générales d'utilisation")
         DONNEES_SANTE = 'donnees_sante', _('Traitement des données de santé')
 
     utilisateur = models.ForeignKey(
