@@ -125,6 +125,16 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
+# Password hashing
+# https://docs.djangoproject.com/en/6.1/topics/auth/passwords/#using-argon2-with-django
+# Argon2 hache les nouveaux mots de passe. PBKDF2 reste en second pour lire les mots de passe
+# déjà enregistrés : ils passent automatiquement à Argon2 à la connexion suivante.
+
+PASSWORD_HASHERS = [
+    'django.contrib.auth.hashers.Argon2PasswordHasher',
+    'django.contrib.auth.hashers.PBKDF2PasswordHasher',
+]
+
 
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
