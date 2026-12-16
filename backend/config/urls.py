@@ -16,15 +16,19 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import include, path
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('core/', include('core.api.urls')),
-    path('comptes/', include('comptes.api.urls')),
-    path('geo/', include('geo.api.urls')),
-    path('catalogue/', include('catalogue.api.urls')),
-    path('ordres/', include('ordres.api.urls')),
-    path('paiements/', include('paiements.api.urls')),
-    path('devis/', include('devis.api.urls')),
-    path('notifications/', include('notifications.api.urls')),
+    # API, version 1. Le site React est servi sur le même domaine (montage A).
+    path('api/v1/schema/', SpectacularAPIView.as_view(), name='schema'),
+    path('api/v1/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='docs'),
+    path('api/v1/core/', include('core.api.urls')),
+    path('api/v1/comptes/', include('comptes.api.urls')),
+    path('api/v1/geo/', include('geo.api.urls')),
+    path('api/v1/catalogue/', include('catalogue.api.urls')),
+    path('api/v1/ordres/', include('ordres.api.urls')),
+    path('api/v1/paiements/', include('paiements.api.urls')),
+    path('api/v1/devis/', include('devis.api.urls')),
+    path('api/v1/notifications/', include('notifications.api.urls')),
 ]
