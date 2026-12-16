@@ -1,0 +1,11 @@
+{% load i18n %}{% blocktranslate %}Bonjour {{ prenom }},
+
+Pour vous connecter à MedAssist+, saisissez ce code :
+
+{{ code }}
+
+Il est valable {{ minutes }} minutes.
+
+Si vous n'avez pas demandé à vous connecter, ignorez cet e-mail et ne communiquez ce code à personne.
+
+L'équipe MedAssist+{% endblocktranslate %}

@@ -23,3 +23,12 @@ def normaliser_telephone(valeur):
 def valider_telephone(valeur):
     """Validateur de champ Django : refuse un numéro invalide."""
     normaliser_telephone(valeur)
+
+
+def normaliser_telephone_si_valide(valeur):
+    """Pour la méthode clean() d'un modèle : normalise un numéro valide et laisse un numéro
+    invalide tel quel. Le validateur du champ signale déjà l'erreur, une seule fois."""
+    try:
+        return normaliser_telephone(valeur)
+    except ValidationError:
+        return valeur
