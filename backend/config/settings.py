@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+from datetime import timedelta
 from pathlib import Path
 import os
 import sys
@@ -52,6 +53,9 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'django.contrib.gis',
+    'rest_framework',
+    'rest_framework_simplejwt.token_blacklist',
+    'drf_spectacular',
     'core',
     'comptes',
     'geo',
@@ -166,3 +170,79 @@ MAILERS = {
 }
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+# Cache
+# Stocké dans PostgreSQL en attendant Valkey : il compte les essais de connexion (limitation).
+# Au déploiement, créer sa table une fois : python manage.py createcachetable
+
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.db.DatabaseCache',
+        'LOCATION': 'cache_medassist',
+    },
+}
+
+
+# API (Django REST framework)
+# https://www.django-rest-framework.org/api-guide/settings/
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ],
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticated',
+    ],
+    'DEFAULT_RENDERER_CLASSES': [
+        'rest_framework.renderers.JSONRenderer',
+    ],
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    # Format d'erreur unique : {"erreurs": [{"champ": ..., "code": ..., "message": ...}]}
+    'EXCEPTION_HANDLER': 'core.api.erreurs.gestionnaire_erreurs',
+    'DEFAULT_THROTTLE_RATES': {
+        'inscription': '10/hour',
+        'connexion': '30/hour',
+        'codes': '30/hour',
+    },
+}
+
+
+# Jetons JWT
+# https://django-rest-framework-simplejwt.readthedocs.io/en/latest/settings.html
+
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    # Chaque renouvellement donne un nouveau jeton et met l'ancien sur liste noire.
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
+    # La date de dernière connexion est mise à jour par les services de comptes.
+    'UPDATE_LAST_LOGIN': False,
+    'AUTH_HEADER_TYPES': ('Bearer',),
+}
+
+# Le jeton de renouvellement est gardé dans un cookie illisible par le JavaScript, envoyé
+# seulement aux routes de comptes (renouvellement, déconnexion) et jamais depuis un autre site.
+COOKIE_JETON_RENOUVELLEMENT = {
+    'key': 'medassist_renouvellement',
+    'path': '/api/v1/comptes/',
+    'httponly': True,
+    'secure': not DEBUG,
+    'samesite': 'Strict',
+}
+
+
+# Documentation de l'API (drf-spectacular)
+# Ouverte en développement ; en production, réservée aux comptes de l'équipe connectés à l'admin.
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'API MedAssist+',
+    'DESCRIPTION': 'API du site MedAssist+ (V1a).',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'SERVE_AUTHENTICATION': ['rest_framework.authentication.SessionAuthentication'],
+    'SERVE_PERMISSIONS': [
+        'rest_framework.permissions.AllowAny' if DEBUG else 'rest_framework.permissions.IsAdminUser'
+    ],
+}
