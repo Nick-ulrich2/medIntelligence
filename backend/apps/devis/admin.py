@@ -1,3 +1,6 @@
 from django.contrib import admin
 
-# Register your models here.
+from devis.models import DemandeDevis, HistoriqueDevis
+
+admin.site.register(DemandeDevis)
+admin.site.register(HistoriqueDevis)

@@ -1,3 +1,7 @@
 from django.contrib import admin
 
-# Register your models here.
+from geo.models import Quartier, Adresse
+
+admin.site.register(Quartier)
+admin.site.register(Adresse)
+

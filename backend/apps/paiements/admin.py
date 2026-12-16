@@ -1,3 +1,7 @@
 from django.contrib import admin
 
-# Register your models here.
+from paiements.models import Paiement, EvenementPaiement
+
+admin.site.register(Paiement)
+admin.site.register(EvenementPaiement)
+
