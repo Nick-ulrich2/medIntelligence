@@ -1,0 +1,8 @@
+{% autoescape off %}{% if double %}Paiement reçu en double pour la commande {{ reference }} : elle avait déjà un paiement valable.{% else %}Paiement reçu pour la commande {{ reference }}, alors qu'elle est annulée.{% endif %}
+
+Montant : {{ montant }} FCFA
+Moyen : {{ moyen }}
+Numéro du payeur : {{ numero_payeur }}
+Référence du paiement : {{ reference_paiement }}
+
+À rembourser à la main, puis à enregistrer comme remboursé.{% endautoescape %}

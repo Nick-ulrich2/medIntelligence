@@ -173,6 +173,13 @@ MAILERS = {
 # Vide = pas d'alerte envoyée.
 EMAIL_COORDINATION = os.getenv('EMAIL_COORDINATION', '')
 
+# Paiements
+# Le Mobile Money reste désactivé tant que le compte marchand de l'agrégateur n'est pas actif :
+# seul le paiement à la visite est alors proposé.
+PAIEMENT_MOBILE_MONEY_ACTIF = os.getenv('PAIEMENT_MOBILE_MONEY_ACTIF', 'False').lower() in {'1', 'true', 'yes', 'on'}
+# Agrégateur utilisé : « simulateur » tant que le vrai connecteur (Campay ou NotchPay) n'est pas écrit.
+PAIEMENT_FOURNISSEUR = os.getenv('PAIEMENT_FOURNISSEUR', 'simulateur')
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 

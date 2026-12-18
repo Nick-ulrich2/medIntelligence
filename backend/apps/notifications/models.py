@@ -35,6 +35,10 @@ class EnvoiEmail(ModeleHorodate):
         # Coordination : adresse fixe de la configuration.
         ALERTE_NOUVELLE_COMMANDE = 'alerte_nouvelle_commande', _('Alerte : nouvelle commande')
         ALERTE_NOUVELLE_DEMANDE_DEVIS = 'alerte_nouvelle_demande_devis', _('Alerte : nouvelle demande de devis')
+        ALERTE_PAIEMENT_COMMANDE_ANNULEE = (
+            'alerte_paiement_commande_annulee',
+            _('Alerte : paiement reçu pour une commande annulée'),
+        )
 
     TYPES_COMMANDE = (
         Type.COMMANDE_RECUE,
@@ -44,6 +48,7 @@ class EnvoiEmail(ModeleHorodate):
         Type.COMMANDE_ANNULEE,
         Type.COMMANDE_REPROGRAMMEE,
         Type.ALERTE_NOUVELLE_COMMANDE,
+        Type.ALERTE_PAIEMENT_COMMANDE_ANNULEE,
     )
     TYPES_DEVIS = (Type.ACCUSE_RECEPTION_DEVIS, Type.ALERTE_NOUVELLE_DEMANDE_DEVIS)
     TYPES_CODE = (Type.CODE_VERIFICATION_EMAIL, Type.CODE_REINITIALISATION_MDP, Type.CODE_CONNEXION)
@@ -100,6 +105,7 @@ class EnvoiEmail(ModeleHorodate):
                         'commande_annulee',
                         'commande_reprogrammee',
                         'alerte_nouvelle_commande',
+                        'alerte_paiement_commande_annulee',
                     ]
                 ) | Q(commande__isnull=False, demande_devis__isnull=True),
                 name='envoi_email_type_commande',

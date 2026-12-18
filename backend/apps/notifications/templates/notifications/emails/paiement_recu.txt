@@ -1,0 +1,14 @@
+{% autoescape off %}Bonjour {{ prenom }},
+
+Nous avons bien reçu votre paiement pour la commande {{ reference }}. Voici votre reçu.
+
+Montant : {{ montant }} FCFA
+Moyen : {{ moyen }}{% if mode_encaissement %} ({{ mode_encaissement }}){% endif %}
+Date : {{ date }}
+Référence du paiement : {{ reference_paiement }}
+{% if commande_annulee %}
+Cette commande avait déjà été annulée faute de paiement à temps. Nous allons vous contacter pour vous rembourser.
+{% endif %}
+Pour toute question, écrivez-nous sur WhatsApp en indiquant la référence {{ reference }}.
+
+L'équipe MedAssist+{% endautoescape %}
