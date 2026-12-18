@@ -1,4 +1,4 @@
-{% load i18n %}{% blocktranslate %}Bonjour {{ prenom }},
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Bonjour {{ prenom }},
 
 Bienvenue sur MedAssist+. Pour confirmer votre adresse e-mail, saisissez ce code :
 
@@ -8,4 +8,4 @@ Il est valable {{ minutes }} minutes.
 
 Si vous n'avez pas créé de compte, ignorez cet e-mail.
 
-L'équipe MedAssist+{% endblocktranslate %}
+L'équipe MedAssist+{% endblocktranslate %}{% endautoescape %}

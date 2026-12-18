@@ -169,6 +169,10 @@ MAILERS = {
     },
 }
 
+# Adresse de la coordination : reçoit les alertes (nouvelle commande, nouvelle demande de devis).
+# Vide = pas d'alerte envoyée.
+EMAIL_COORDINATION = os.getenv('EMAIL_COORDINATION', '')
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 

@@ -1,0 +1,10 @@
+{% autoescape off %}Nouvelle commande {{ reference }}{% if urgente %} — URGENTE{% endif %}{% if guichet %} (saisie par le guichet){% endif %}
+
+Compte : {{ compte }}
+Pour : {{ beneficiaire }}
+Soin : {{ soin }}
+Date : {{ date }}, créneau {{ creneau }}
+Adresse : {{ adresse }}
+Total : {{ total }} FCFA
+{% if besoin %}Précisions : {{ besoin }}
+{% endif %}{% endautoescape %}

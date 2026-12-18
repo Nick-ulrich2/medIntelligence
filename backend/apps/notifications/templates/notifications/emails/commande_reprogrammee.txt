@@ -1,0 +1,13 @@
+{% autoescape off %}Bonjour {{ prenom }},
+
+Votre commande {{ reference }} est reprogrammée.
+
+Soin : {{ soin }}
+Pour : {{ beneficiaire }}
+Ancien créneau : {{ ancien_creneau }}
+Nouveau créneau : {{ date }}, {{ creneau }}
+Adresse : {{ adresse }}
+
+Vous recevrez un e-mail dès qu'un soignant sera affecté au nouveau créneau.
+
+L'équipe MedAssist+{% endautoescape %}
