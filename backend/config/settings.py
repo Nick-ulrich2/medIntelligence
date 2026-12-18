@@ -215,6 +215,7 @@ REST_FRAMEWORK = {
         'inscription': '10/hour',
         'connexion': '30/hour',
         'codes': '30/hour',
+        'devis': '5/hour',
     },
 }
 

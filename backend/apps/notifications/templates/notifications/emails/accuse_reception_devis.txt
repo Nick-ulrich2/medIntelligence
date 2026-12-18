@@ -1,0 +1,13 @@
+{% autoescape off %}Bonjour {{ nom_contact }},
+
+Nous avons bien reçu votre demande de devis {{ reference }}. Nous vous répondons {{ delai }}.
+
+Demande : {{ type }} ({{ detail }})
+Effectif : {{ effectif }}
+Lieu : {{ lieu }}
+{% if date %}Date : {{ date }}{% if date_fin %} au {{ date_fin }}{% endif %}
+{% endif %}{% if besoin %}Votre besoin : {{ besoin }}
+{% endif %}
+Pour toute précision, écrivez-nous sur WhatsApp en indiquant la référence {{ reference }}.
+
+L'équipe MedAssist+{% endautoescape %}

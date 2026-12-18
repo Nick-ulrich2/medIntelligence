@@ -5,7 +5,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from core.models import ModeleHorodate
-from core.telephone import normaliser_telephone, valider_telephone
+from core.telephone import normaliser_telephone_si_valide, valider_telephone
 
 # Les dates et années sont exprimées à l'heure de Douala (TIME_ZONE du projet).
 
@@ -290,7 +290,7 @@ class DemandeDevis(ModeleHorodate):
     def clean(self):
         super().clean()
         if self.telephone:
-            self.telephone = normaliser_telephone(self.telephone)
+            self.telephone = normaliser_telephone_si_valide(self.telephone)
         if self.email:
             self.email = self.email.strip().lower()
         self.quartier_precise = self.quartier_precise.strip()
