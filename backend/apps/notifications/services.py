@@ -30,6 +30,8 @@ OBJETS = {
     EnvoiEmail.Type.COMMANDE_REPROGRAMMEE: _('MedAssist+ : commande %(reference)s reprogrammée'),
     EnvoiEmail.Type.ALERTE_NOUVELLE_COMMANDE: _('Nouvelle commande %(reference)s'),
     EnvoiEmail.Type.PAIEMENT_RECU: _('MedAssist+ : reçu de paiement (commande %(reference)s)'),
+    EnvoiEmail.Type.ACCUSE_RECEPTION_DEVIS: _('MedAssist+ : demande de devis %(reference)s reçue'),
+    EnvoiEmail.Type.ALERTE_NOUVELLE_DEMANDE_DEVIS: _('Nouvelle demande de devis %(reference)s (%(type)s)'),
     EnvoiEmail.Type.ALERTE_PAIEMENT_COMMANDE_ANNULEE: _('À rembourser : paiement reçu pour la commande %(reference)s'),
 }
 

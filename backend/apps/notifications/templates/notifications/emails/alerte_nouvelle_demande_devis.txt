@@ -1,0 +1,13 @@
+{% autoescape off %}Nouvelle demande de devis {{ reference }} ({{ canal }})
+
+Demande : {{ type }} ({{ detail }})
+Effectif : {{ effectif }}
+Lieu : {{ lieu }}{% if hors_liste %} (hors de la liste des quartiers){% endif %}
+{% if date %}Date : {{ date }}{% if date_fin %} au {{ date_fin }}{% endif %}
+{% endif %}
+Contact : {{ nom_contact }}{% if organisation %}, {{ organisation }}{% endif %}
+Téléphone : {{ telephone }}
+E-mail : {{ email }}
+{% if besoin %}
+Besoin : {{ besoin }}
+{% endif %}{% endautoescape %}
