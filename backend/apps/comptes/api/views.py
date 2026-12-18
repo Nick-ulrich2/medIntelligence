@@ -4,9 +4,7 @@ comptes/services.py et renvoie la réponse. Les erreurs suivent le format unique
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from comptes import selectors, services
@@ -28,35 +26,13 @@ from comptes.api.serializers import (
     UtilisateurSerializer,
 )
 from comptes.models import Consentement
+from core.api.vues import VuePublique, VueSansConnexion, donnees_valides
 
 MESSAGE_CODE_ENVOYE = _('Si ce compte existe, un code vient d\'être envoyé par e-mail.')
 
 
-def _donnees(serializer_class, request, **options):
-    serializer = serializer_class(data=request.data, **options)
-    serializer.is_valid(raise_exception=True)
-    return serializer.validated_data
-
-
 def _message(texte, statut=status.HTTP_200_OK):
     return Response({'message': str(texte)}, status=statut)
-
-
-class VueSansConnexion(APIView):
-    """Route accessible sans être connecté. Un jeton d'accès expiré envoyé par erreur est ignoré,
-    et une session expirée répond bien « 401 » (et non « 403 »)."""
-
-    authentication_classes = []
-    permission_classes = [AllowAny]
-
-    def get_authenticate_header(self, request):
-        return 'Bearer realm="api"'
-
-
-class VuePublique(VueSansConnexion):
-    """Route accessible sans être connecté, limitée par adresse IP."""
-
-    throttle_classes = [ScopedRateThrottle]
 
 
 # --- Inscription et vérification ------------------------------------------------------------
@@ -67,7 +43,7 @@ class InscriptionVue(VuePublique):
 
     @extend_schema(request=InscriptionSerializer, responses={201: MessageSerializer}, tags=['Comptes'])
     def post(self, request):
-        services.inscrire(**_donnees(InscriptionSerializer, request))
+        services.inscrire(**donnees_valides(InscriptionSerializer, request))
         return _message(
             _('Compte créé. Saisissez le code reçu par e-mail pour le vérifier.'), status.HTTP_201_CREATED
         )
@@ -78,7 +54,7 @@ class VerificationVue(VuePublique):
 
     @extend_schema(request=CodeSerializer, responses={200: ConnexionReponseSerializer}, tags=['Comptes'])
     def post(self, request):
-        utilisateur = services.verifier_email(**_donnees(CodeSerializer, request))
+        utilisateur = services.verifier_email(**donnees_valides(CodeSerializer, request))
         return jetons.reponse_connexion(utilisateur)
 
 
@@ -87,7 +63,7 @@ class RenvoiCodeVerificationVue(VuePublique):
 
     @extend_schema(request=IdentifiantSerializer, responses={200: MessageSerializer}, tags=['Comptes'])
     def post(self, request):
-        services.renvoyer_code_verification(**_donnees(IdentifiantSerializer, request))
+        services.renvoyer_code_verification(**donnees_valides(IdentifiantSerializer, request))
         return _message(MESSAGE_CODE_ENVOYE)
 
 
@@ -99,7 +75,7 @@ class ConnexionVue(VuePublique):
 
     @extend_schema(request=ConnexionSerializer, responses={200: ConnexionReponseSerializer}, tags=['Comptes'])
     def post(self, request):
-        donnees = _donnees(ConnexionSerializer, request)
+        donnees = donnees_valides(ConnexionSerializer, request)
         limitation.verifier(donnees['identifiant'])
         try:
             utilisateur = services.authentifier(**donnees)
@@ -116,7 +92,7 @@ class DemandeCodeConnexionVue(VuePublique):
 
     @extend_schema(request=IdentifiantSerializer, responses={200: MessageSerializer}, tags=['Comptes'])
     def post(self, request):
-        services.demander_code_connexion(**_donnees(IdentifiantSerializer, request))
+        services.demander_code_connexion(**donnees_valides(IdentifiantSerializer, request))
         return _message(MESSAGE_CODE_ENVOYE)
 
 
@@ -125,7 +101,7 @@ class ConnexionParCodeVue(VuePublique):
 
     @extend_schema(request=CodeSerializer, responses={200: ConnexionReponseSerializer}, tags=['Comptes'])
     def post(self, request):
-        utilisateur = services.connecter_par_code(**_donnees(CodeSerializer, request))
+        utilisateur = services.connecter_par_code(**donnees_valides(CodeSerializer, request))
         return jetons.reponse_connexion(utilisateur)
 
 
@@ -155,7 +131,7 @@ class MotDePasseOublieVue(VuePublique):
 
     @extend_schema(request=IdentifiantSerializer, responses={200: MessageSerializer}, tags=['Comptes'])
     def post(self, request):
-        services.demander_reinitialisation(**_donnees(IdentifiantSerializer, request))
+        services.demander_reinitialisation(**donnees_valides(IdentifiantSerializer, request))
         return _message(MESSAGE_CODE_ENVOYE)
 
 
@@ -164,7 +140,7 @@ class ReinitialisationVue(VuePublique):
 
     @extend_schema(request=ReinitialisationSerializer, responses={200: ConnexionReponseSerializer}, tags=['Comptes'])
     def post(self, request):
-        utilisateur = services.reinitialiser_mot_de_passe(**_donnees(ReinitialisationSerializer, request))
+        utilisateur = services.reinitialiser_mot_de_passe(**donnees_valides(ReinitialisationSerializer, request))
         # Tous les appareils sont déconnectés, puis celui-ci est reconnecté.
         jetons.deconnecter_partout(utilisateur)
         limitation.effacer(utilisateur.telephone)
@@ -176,7 +152,7 @@ class ChangementMotDePasseVue(APIView):
         request=ChangementMotDePasseSerializer, responses={200: ConnexionReponseSerializer}, tags=['Comptes']
     )
     def post(self, request):
-        services.changer_mot_de_passe(request.user, **_donnees(ChangementMotDePasseSerializer, request))
+        services.changer_mot_de_passe(request.user, **donnees_valides(ChangementMotDePasseSerializer, request))
         jetons.deconnecter_partout(request.user)
         return jetons.reponse_connexion(request.user)
 
@@ -191,7 +167,7 @@ class ProfilVue(APIView):
 
     @extend_schema(request=ProfilSerializer, responses={200: UtilisateurSerializer}, tags=['Comptes'])
     def patch(self, request):
-        utilisateur = services.modifier_profil(request.user, **_donnees(ProfilSerializer, request))
+        utilisateur = services.modifier_profil(request.user, **donnees_valides(ProfilSerializer, request))
         return Response(UtilisateurSerializer(utilisateur).data)
 
 
@@ -205,7 +181,7 @@ class ProchesVue(APIView):
 
     @extend_schema(request=ProcheEntreeSerializer, responses={201: ProcheSerializer}, tags=['Proches'])
     def post(self, request):
-        proche = services.ajouter_proche(request.user, **_donnees(ProcheEntreeSerializer, request))
+        proche = services.ajouter_proche(request.user, **donnees_valides(ProcheEntreeSerializer, request))
         lien = selectors.liens_proches(request.user).get(beneficiaire=proche)
         return Response(ProcheSerializer(lien).data, status=status.HTTP_201_CREATED)
 
@@ -213,7 +189,7 @@ class ProchesVue(APIView):
 class ProcheVue(APIView):
     @extend_schema(request=ProcheEntreeSerializer, responses={200: ProcheSerializer}, tags=['Proches'])
     def patch(self, request, pk):
-        donnees = _donnees(ProcheEntreeSerializer, request, partial=True)
+        donnees = donnees_valides(ProcheEntreeSerializer, request, partial=True)
         services.modifier_proche(request.user, pk, **donnees)
         return Response(ProcheSerializer(selectors.lien_proche(request.user, pk)).data)
 
