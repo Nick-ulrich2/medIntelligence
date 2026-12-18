@@ -3,7 +3,7 @@ from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
 from core.models import ModeleHorodate
-from core.telephone import normaliser_telephone, valider_telephone
+from core.telephone import normaliser_telephone_si_valide, valider_telephone
 
 
 class Quartier(ModeleHorodate):
@@ -129,5 +129,5 @@ class Adresse(ModeleHorodate):
     def clean(self):
         super().clean()
         if self.telephone_sur_place:
-            self.telephone_sur_place = normaliser_telephone(self.telephone_sur_place)
+            self.telephone_sur_place = normaliser_telephone_si_valide(self.telephone_sur_place)
         self.quartier_precise = self.quartier_precise.strip()
