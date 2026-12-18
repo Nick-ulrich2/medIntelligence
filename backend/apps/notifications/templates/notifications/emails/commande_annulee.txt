@@ -1,0 +1,12 @@
+{% autoescape off %}Bonjour {{ prenom }},
+
+Votre commande {{ reference }} est annulée.
+
+Soin : {{ soin }}
+Pour : {{ beneficiaire }}
+Date prévue : {{ date }}, créneau {{ creneau }}
+Motif : {{ motif }}
+
+Si vous aviez déjà payé, nous vous contacterons pour le remboursement. Pour toute question, écrivez-nous sur WhatsApp en indiquant la référence {{ reference }}.
+
+L'équipe MedAssist+{% endautoescape %}

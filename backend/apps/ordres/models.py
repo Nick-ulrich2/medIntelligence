@@ -10,7 +10,7 @@ from django.utils.translation import gettext_lazy as _
 from catalogue.models import Metier
 from catalogue.tarification import CRENEAUX, DUREE_CRENEAU_HEURES
 from core.models import ModeleHorodate
-from core.telephone import normaliser_telephone, valider_telephone
+from core.telephone import normaliser_telephone_si_valide, valider_telephone
 
 # Les créneaux sont exprimés à l'heure de Douala.
 FUSEAU_DOUALA = ZoneInfo('Africa/Douala')
@@ -45,7 +45,7 @@ class Soignant(ModeleHorodate):
     def clean(self):
         super().clean()
         if self.telephone:
-            self.telephone = normaliser_telephone(self.telephone)
+            self.telephone = normaliser_telephone_si_valide(self.telephone)
 
 
 class Commande(ModeleHorodate):

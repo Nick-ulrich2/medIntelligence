@@ -1,0 +1,15 @@
+{% autoescape off %}Bonjour {{ prenom }},
+
+Nous avons bien reçu votre commande {{ reference }}.
+
+Soin : {{ soin }}
+Pour : {{ beneficiaire }}
+Date : {{ date }}, créneau {{ creneau }}
+Adresse : {{ adresse }}
+Total : {{ total }} FCFA
+
+Il reste à régler la commande pour la confirmer. Vous recevrez un e-mail dès qu'un soignant sera affecté.
+
+Vous pouvez annuler ou reprogrammer depuis votre espace jusqu'à 30 minutes avant le début du créneau.
+
+L'équipe MedAssist+{% endautoescape %}

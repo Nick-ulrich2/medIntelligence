@@ -1,0 +1,12 @@
+{% autoescape off %}Bonjour {{ prenom }},
+
+Un soignant est affecté à votre commande {{ reference }} : {{ soignant }}.
+
+Soin : {{ soin }}
+Pour : {{ beneficiaire }}
+Il arrivera le {{ date }}, sur le créneau {{ creneau }}.
+Adresse : {{ adresse }}
+
+Merci de vous assurer que quelqu'un sera présent et joignable au numéro indiqué pour cette adresse.
+
+L'équipe MedAssist+{% endautoescape %}

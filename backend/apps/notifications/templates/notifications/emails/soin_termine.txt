@@ -1,0 +1,11 @@
+{% autoescape off %}Bonjour {{ prenom }},
+
+Le soin de votre commande {{ reference }} est terminé.
+
+Soin : {{ soin }}
+Pour : {{ beneficiaire }}
+Date : {{ date }}
+
+Merci de votre confiance. Pour toute question, écrivez-nous sur WhatsApp en indiquant la référence {{ reference }}.
+
+L'équipe MedAssist+{% endautoescape %}

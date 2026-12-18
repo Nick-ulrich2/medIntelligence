@@ -23,6 +23,12 @@ OBJETS = {
     EnvoiEmail.Type.CODE_VERIFICATION_EMAIL: _('MedAssist+ : votre code de vérification'),
     EnvoiEmail.Type.CODE_REINITIALISATION_MDP: _('MedAssist+ : réinitialisation de votre mot de passe'),
     EnvoiEmail.Type.CODE_CONNEXION: _('MedAssist+ : votre code de connexion'),
+    EnvoiEmail.Type.COMMANDE_RECUE: _('MedAssist+ : commande %(reference)s reçue'),
+    EnvoiEmail.Type.SOIGNANT_AFFECTE: _('MedAssist+ : votre soignant pour la commande %(reference)s'),
+    EnvoiEmail.Type.SOIN_TERMINE: _('MedAssist+ : soin terminé (commande %(reference)s)'),
+    EnvoiEmail.Type.COMMANDE_ANNULEE: _('MedAssist+ : commande %(reference)s annulée'),
+    EnvoiEmail.Type.COMMANDE_REPROGRAMMEE: _('MedAssist+ : commande %(reference)s reprogrammée'),
+    EnvoiEmail.Type.ALERTE_NOUVELLE_COMMANDE: _('Nouvelle commande %(reference)s'),
 }
 
 
@@ -50,7 +56,7 @@ def _expedier(envoi_id, contexte):
     envoi.nombre_essais += 1
     try:
         texte = render_to_string(f'notifications/emails/{envoi.type}.txt', contexte)
-        send_mail(str(OBJETS[envoi.type]), texte, None, [envoi.destinataire])
+        send_mail(str(OBJETS[envoi.type]) % contexte, texte, None, [envoi.destinataire])
     except Exception as erreur:  # Le fournisseur peut échouer de mille façons : on note et on continue.
         logger.exception("Échec de l'envoi de l'e-mail %s", envoi.pk)
         envoi.statut = EnvoiEmail.Statut.ECHOUE
