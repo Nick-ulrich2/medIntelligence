@@ -6,7 +6,7 @@ from django.db.models import F, Q
 from django.utils.translation import gettext_lazy as _
 
 from core.models import ModeleHorodate
-from core.telephone import normaliser_telephone, valider_telephone
+from core.telephone import normaliser_telephone_si_valide, valider_telephone
 
 
 class Paiement(ModeleHorodate):
@@ -158,7 +158,7 @@ class Paiement(ModeleHorodate):
     def clean(self):
         super().clean()
         if self.numero_payeur:
-            self.numero_payeur = normaliser_telephone(self.numero_payeur)
+            self.numero_payeur = normaliser_telephone_si_valide(self.numero_payeur)
 
 
 class EvenementPaiement(models.Model):

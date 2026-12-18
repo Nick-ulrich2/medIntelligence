@@ -7,7 +7,7 @@ from ordres.models import Commande, HistoriqueStatut
 
 def _commandes():
     return Commande.objects.select_related('beneficiaire', 'adresse__quartier', 'soignant').prefetch_related(
-        'lignes'
+        'lignes', 'paiements'
     )
 
 

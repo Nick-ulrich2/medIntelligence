@@ -8,6 +8,8 @@ from comptes.models import Beneficiaire
 from geo.api.serializers import AdresseSerializer
 from geo.models import Adresse
 from ordres.services import STATUTS_MODIFIABLES_CLIENT
+from paiements import selectors as paiements_selectors
+from paiements.api.serializers import PaiementResumeSerializer
 
 LIBELLES_CRENEAUX = dict(CRENEAUX)
 
@@ -108,6 +110,9 @@ class CommandeSerializer(serializers.Serializer):
     frais_deplacement = serializers.IntegerField()
     total = serializers.IntegerField()
     soignant = serializers.SerializerMethodField(help_text='Prénom et métier seulement.')
+    paiement = serializers.SerializerMethodField(
+        help_text='Tentative valable, sinon la plus récente ; vide si aucun paiement n\'a été lancé.'
+    )
     peut_modifier = serializers.SerializerMethodField(
         help_text='Vrai si le client peut encore annuler ou reprogrammer (plus de 30 min avant le créneau).'
     )
@@ -126,6 +131,11 @@ class CommandeSerializer(serializers.Serializer):
         if soignant is None:
             return None
         return {'prenom': soignant.prenom, 'metier': soignant.get_metier_display()}
+
+    @extend_schema_field(PaiementResumeSerializer(allow_null=True))
+    def get_paiement(self, commande):
+        paiement = paiements_selectors.paiement_actuel(commande.paiements.all())
+        return PaiementResumeSerializer(paiement).data if paiement else None
 
     def get_peut_modifier(self, commande) -> bool:
         return commande.statut in STATUTS_MODIFIABLES_CLIENT and commande.client_peut_modifier()
