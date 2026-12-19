@@ -1,8 +1,10 @@
 """Classes de base des vues de l'API, partagées par toutes les apps."""
 
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
+
+from core.permissions import EstCoordination
 
 
 class VueSansConnexion(APIView):
@@ -27,3 +29,16 @@ def donnees_valides(serializer_class, request, **options):
     serializer = serializer_class(data=request.data, **options)
     serializer.is_valid(raise_exception=True)
     return serializer.validated_data
+
+
+class VueGestion(APIView):
+    """Route du back-office : coordinatrices et administrateurs connectés seulement."""
+
+    permission_classes = [IsAuthenticated, EstCoordination]
+
+
+def booleen(valeur):
+    """Paramètre d'adresse « true » / « false » (None s'il est absent ou vide)."""
+    if valeur in (None, ''):
+        return None
+    return str(valeur).lower() in {'1', 'true', 'oui', 'yes'}

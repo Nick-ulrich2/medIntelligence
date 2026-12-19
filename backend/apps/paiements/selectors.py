@@ -1,6 +1,8 @@
 """Lectures de paiements, utilisées par l'API et par les autres apps."""
 
-from paiements.models import Paiement
+from django.db.models import Q
+
+from paiements.models import EvenementPaiement, Paiement
 
 
 def paiements_du_compte(compte):
@@ -36,3 +38,33 @@ def a_un_paiement_valable(commande, sauf=None):
     if sauf is not None:
         paiements = paiements.exclude(pk=sauf.pk)
     return paiements.exists()
+
+
+# --- Back-office ----------------------------------------------------------------------------
+
+
+def paiements_gestion(*, statuts=None, moyen=None, recherche=''):
+    """Toutes les tentatives, les plus récentes d'abord."""
+    paiements = Paiement.objects.select_related('commande__compte', 'encaisse_par', 'rembourse_par')
+    if statuts:
+        paiements = paiements.filter(statut__in=statuts)
+    if moyen:
+        paiements = paiements.filter(moyen=moyen)
+    recherche = (recherche or '').strip()
+    if recherche:
+        paiements = paiements.filter(
+            Q(commande__reference__icontains=recherche)
+            | Q(numero_payeur__icontains=recherche)
+            | Q(reference_fournisseur__icontains=recherche)
+            | Q(commande__compte__nom__icontains=recherche)
+            | Q(commande__compte__telephone__icontains=recherche)
+        )
+    return paiements.order_by('-date_creation', '-pk')
+
+
+def evenements_gestion(*, a_verifier=True):
+    """Notifications de l'agrégateur. `a_verifier` : seulement celles en erreur ou non traitées."""
+    evenements = EvenementPaiement.objects.select_related('paiement__commande').order_by('-date_reception', '-pk')
+    if a_verifier:
+        evenements = evenements.filter(Q(traite=False) | ~Q(erreur=''))
+    return evenements

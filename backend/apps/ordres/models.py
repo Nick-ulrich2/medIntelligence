@@ -15,6 +15,15 @@ from core.telephone import normaliser_telephone_si_valide, valider_telephone
 # Les créneaux sont exprimés à l'heure de Douala.
 FUSEAU_DOUALA = ZoneInfo('Africa/Douala')
 
+# Métiers qui peuvent faire un soin, selon le métier minimum demandé par le soin.
+METIERS_COMPETENTS = {
+    Metier.AIDE_SOIGNANT: {Metier.AIDE_SOIGNANT, Metier.INFIRMIER, Metier.MEDECIN},
+    Metier.INFIRMIER: {Metier.INFIRMIER, Metier.MEDECIN},
+    Metier.MEDECIN: {Metier.MEDECIN},
+    Metier.KINESITHERAPEUTE: {Metier.KINESITHERAPEUTE},
+    Metier.SAGE_FEMME: {Metier.SAGE_FEMME, Metier.MEDECIN},
+}
+
 # Le client ne peut plus annuler ni reprogrammer dans les 30 minutes avant le début du créneau.
 DELAI_MODIFICATION_CLIENT = timedelta(minutes=30)
 

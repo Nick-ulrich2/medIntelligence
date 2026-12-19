@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from comptes.api import gestion_views, views
 
 app_name = 'comptes'
 
@@ -24,4 +24,7 @@ urlpatterns = [
         views.ConsentementDonneesSanteVue.as_view(),
         name='consentement-donnees-sante',
     ),
+    # Back-office (coordination).
+    path('gestion/clients/', gestion_views.ClientsVue.as_view(), name='gestion-clients'),
+    path('gestion/clients/<int:pk>/', gestion_views.FicheClientVue.as_view(), name='gestion-client'),
 ]

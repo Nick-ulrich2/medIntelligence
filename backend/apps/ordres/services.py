@@ -18,14 +18,22 @@ from django.utils.translation import gettext_lazy as _
 
 from catalogue import selectors as catalogue_selectors
 from catalogue import services as catalogue_services
-from catalogue.models import Metier
 from catalogue.tarification import CRENEAUX, taux_majoration
 from comptes import selectors as comptes_selectors
 from comptes.models import Consentement, LienAidant, Utilisateur
+from core.telephone import normaliser_telephone_si_valide
 from notifications.models import EnvoiEmail
 from notifications.services import envoyer_email
 from ordres import selectors
-from ordres.models import DELAI_MODIFICATION_CLIENT, FUSEAU_DOUALA, Commande, HistoriqueStatut, LigneCommande
+from ordres.models import (
+    DELAI_MODIFICATION_CLIENT,
+    FUSEAU_DOUALA,
+    Commande,
+    HistoriqueStatut,
+    METIERS_COMPETENTS,
+    LigneCommande,
+    Soignant,
+)
 
 # Le créneau doit commencer au moins 30 minutes après la commande (le délai d'annulation),
 # et au plus 90 jours après.
@@ -39,14 +47,6 @@ Statut = Commande.Statut
 # Statuts où le client peut encore annuler ou reprogrammer (et seulement plus de 30 min avant).
 STATUTS_MODIFIABLES_CLIENT = (Statut.NOUVELLE, Statut.CONFIRMEE, Statut.SOIGNANT_AFFECTE)
 
-# Métiers qui peuvent faire un soin, selon le métier minimum demandé par le soin.
-METIERS_COMPETENTS = {
-    Metier.AIDE_SOIGNANT: {Metier.AIDE_SOIGNANT, Metier.INFIRMIER, Metier.MEDECIN},
-    Metier.INFIRMIER: {Metier.INFIRMIER, Metier.MEDECIN},
-    Metier.MEDECIN: {Metier.MEDECIN},
-    Metier.KINESITHERAPEUTE: {Metier.KINESITHERAPEUTE},
-    Metier.SAGE_FEMME: {Metier.SAGE_FEMME, Metier.MEDECIN},
-}
 
 
 def _erreur(champ, message, code, **params):
@@ -234,13 +234,19 @@ def annuler_par_client(commande, *, motif):
     return _annuler(commande, motif=motif, auteur=commande.compte)
 
 
-def reprogrammer_commande(commande, *, date_soin, heure_debut):
+def reprogrammer_commande(commande, *, date_soin, heure_debut, auteur=None):
     """Déplace la commande sur un autre jour ou créneau, au même tarif.
 
+    Sans `auteur`, c'est le client : il doit s'y prendre plus de 30 minutes avant le créneau.
+    Avec `auteur`, c'est la coordinatrice (client au téléphone, soignant en retard) : la limite
+    des 30 minutes ne s'applique pas à l'ancien créneau.
     Si le nouveau créneau n'a pas la même majoration, le client annule et repasse une commande.
     Un soignant déjà affecté est retiré : la coordinatrice en affecte un pour le nouveau créneau.
     """
-    _verifier_client_peut_modifier(commande, _('reprogrammée'))
+    if auteur is None:
+        _verifier_client_peut_modifier(commande, _('reprogrammée'))
+    else:
+        _exiger_statut(commande, *STATUTS_MODIFIABLES_CLIENT)
     if (date_soin, heure_debut) == (commande.date_soin, commande.heure_debut):
         raise _erreur('heure_debut', _('Choisissez un autre jour ou un autre créneau.'), 'creneau_identique')
     _verifier_creneau(date_soin, heure_debut)
@@ -276,7 +282,11 @@ def reprogrammer_commande(commande, *, date_soin, heure_debut):
         nouveau_statut = Statut.CONFIRMEE
     with transaction.atomic():
         _changer_statut(
-            commande, nouveau_statut, commande.compte, commentaire, champs=('date_soin', 'heure_debut', 'soignant')
+            commande,
+            nouveau_statut,
+            auteur or commande.compte,
+            commentaire,
+            champs=('date_soin', 'heure_debut', 'soignant'),
         )
         _prevenir_compte(commande, EnvoiEmail.Type.COMMANDE_REPROGRAMMEE, ancien_creneau=ancien)
     return commande
@@ -335,6 +345,18 @@ def terminer_soin(commande, auteur):
     return commande
 
 
+def definir_urgence(commande, *, urgente, auteur):
+    """Coche ou décoche « urgente ». La trace va dans l'historique (statut inchangé)."""
+    _exiger_statut(commande, *[s for s in Statut if s not in Commande.STATUTS_FINAUX])
+    if commande.urgente == urgente:
+        return commande
+    commande.urgente = urgente
+    commentaire = 'Marquée urgente' if urgente else "N'est plus urgente"
+    with transaction.atomic():
+        _changer_statut(commande, commande.statut, auteur, commentaire, champs=('urgente',))
+    return commande
+
+
 def annuler_par_coordination(commande, *, motif, auteur):
     """Annulation par la coordinatrice, à tout moment avant la fin du soin."""
     _exiger_statut(commande, *[s for s in Statut if s not in Commande.STATUTS_FINAUX])
@@ -364,3 +386,40 @@ def _annuler(commande, *, motif, auteur):
         )
         _prevenir_compte(commande, EnvoiEmail.Type.COMMANDE_ANNULEE, motif=motif)
     return commande
+
+
+# --- Soignants ------------------------------------------------------------------------------
+
+CHAMPS_SOIGNANT = ('prenom', 'nom', 'metier', 'telephone', 'actif')
+
+
+def _enregistrer_soignant(soignant, champs):
+    inconnus = set(champs) - set(CHAMPS_SOIGNANT)
+    if inconnus:
+        raise TypeError(f'Champs non modifiables : {", ".join(sorted(inconnus))}')
+    for champ, valeur in champs.items():
+        if champ == 'telephone' and valeur:
+            valeur = normaliser_telephone_si_valide(valeur.strip())
+        setattr(soignant, champ, valeur.strip() if isinstance(valeur, str) else valeur)
+    soignant.full_clean()
+    soignant.save()
+    return soignant
+
+
+def creer_soignant(**champs):
+    return _enregistrer_soignant(Soignant(), champs)
+
+
+def modifier_soignant(soignant, **champs):
+    """Modifie un soignant. Pour le désactiver, il ne doit plus avoir de visite à venir :
+    la coordinatrice réaffecte d'abord ses commandes."""
+    if champs.get('actif') is False and soignant.actif:
+        a_venir = selectors.visites_a_venir(soignant).count()
+        if a_venir:
+            raise _erreur(
+                'actif',
+                _('Ce soignant a encore %(nombre)s visite(s) à venir : réaffectez-les avant de le désactiver.'),
+                'soignant_a_des_visites',
+                nombre=a_venir,
+            )
+    return _enregistrer_soignant(soignant, champs)

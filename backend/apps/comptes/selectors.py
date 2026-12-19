@@ -1,6 +1,6 @@
 # Lectures (requêtes) exposées aux autres apps.
 from django.core.exceptions import ValidationError
-from django.db.models import Case, When
+from django.db.models import Case, Q, When
 
 from comptes.models import Consentement, LienAidant, Utilisateur
 from core.telephone import normaliser_telephone
@@ -52,3 +52,29 @@ def a_consenti(utilisateur, type_consentement):
     """Vrai si le dernier choix de l'utilisateur pour ce consentement est un accord."""
     dernier = dernier_consentement(utilisateur, type_consentement)
     return dernier is not None and dernier.accorde
+
+
+# --- Back-office ----------------------------------------------------------------------------
+
+
+def clients(recherche=''):
+    """Comptes clients (patients et guichet), cherchés par nom, téléphone ou e-mail du compte,
+    ou par le nom ou le téléphone d'un de ses proches."""
+    comptes = Utilisateur.objects.filter(role__in=(Utilisateur.Role.PATIENT, Utilisateur.Role.GUICHET))
+    recherche = (recherche or '').strip()
+    if recherche:
+        comptes = comptes.filter(
+            Q(prenom__icontains=recherche)
+            | Q(nom__icontains=recherche)
+            | Q(telephone__icontains=recherche)
+            | Q(email__icontains=recherche)
+            | Q(liens_aidant__beneficiaire__prenom__icontains=recherche)
+            | Q(liens_aidant__beneficiaire__nom__icontains=recherche)
+            | Q(liens_aidant__beneficiaire__telephone__icontains=recherche)
+        ).distinct()
+    return comptes.order_by('nom', 'prenom', 'pk')
+
+
+def client(compte_id):
+    """Lève Utilisateur.DoesNotExist si ce n'est pas un compte client."""
+    return clients().get(pk=compte_id)
