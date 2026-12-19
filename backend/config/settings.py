@@ -257,4 +257,9 @@ SPECTACULAR_SETTINGS = {
     'SERVE_PERMISSIONS': [
         'rest_framework.permissions.AllowAny' if DEBUG else 'rest_framework.permissions.IsAdminUser'
     ],
+    # Noms des listes de choix qui portent le même nom de champ dans plusieurs modèles.
+    'ENUM_NAME_OVERRIDES': {
+        'TypeDemandeDevisEnum': 'devis.models.DemandeDevis.Type',
+        'RelationEnum': 'comptes.models.LienAidant.Relation',
+    },
 }
