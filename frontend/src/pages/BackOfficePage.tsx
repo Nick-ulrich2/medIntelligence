@@ -2,10 +2,13 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   BarChart3,
   BriefcaseMedical,
+  CheckCircle2,
   ClipboardList,
   FileSpreadsheet,
+  Mail,
   MapPin,
   MessageCircle,
+  Phone,
   Plus,
   Settings2,
   Sparkles,
@@ -36,18 +39,20 @@ import {
   lienWhatsApp,
 } from '../utils/format';
 
-type SectionBO = 'dashboard' | 'commandes' | 'devis' | 'soignants' | 'catalogue';
+type SectionBO = 'dashboard' | 'commandes' | 'devis' | 'messages' | 'soignants' | 'catalogue';
 
 export function BackOfficePage() {
   const {
     commandes,
     soignants,
     devis,
+    messagesAdmin,
     soins,
     quartiers,
     affecterSoignant,
     changerStatutCommande,
     changerStatutDevis,
+    marquerMessageAdminLu,
     basculerVisibiliteSoin,
     mettreAJourPrixSoin,
     basculerQuartierDesservi,
@@ -64,6 +69,10 @@ export function BackOfficePage() {
   const devisNouveauxCount = useMemo(
     () => devis.filter((d) => d.statut === 'nouvelle').length,
     [devis],
+  );
+  const messagesNonLusCount = useMemo(
+    () => messagesAdmin.filter((m) => !m.lu).length,
+    [messagesAdmin],
   );
   const chiffreAffaires7j = useMemo(
     () => 612500 + commandes.reduce((acc, c) => acc + (c.id > 105 ? c.montant_total : 0), 0),
@@ -88,6 +97,7 @@ export function BackOfficePage() {
     { id: 'dashboard', label: 'Tableau de bord', icone: BarChart3 },
     { id: 'commandes', label: 'Commandes', icone: ClipboardList, badge: sansSoignantCount },
     { id: 'devis', label: 'Devis', icone: FileSpreadsheet, badge: devisNouveauxCount },
+    { id: 'messages', label: 'Messages', icone: Mail, badge: messagesNonLusCount },
     { id: 'soignants', label: 'Soignants', icone: BriefcaseMedical, badge: soignants.length },
     { id: 'catalogue', label: 'Catalogue & quartiers', icone: Settings2 },
   ];
@@ -571,6 +581,98 @@ export function BackOfficePage() {
                   ))}
                 </div>
               </section>
+            </div>
+          )}
+
+          {/* MESSAGES DES PATIENTS & VISITEURS */}
+          {section === 'messages' && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="font-editorial text-4xl text-[#0A1633]">
+                  Messages <span className="italic text-[#2340F5]">reçus</span>
+                </h1>
+                <p className="mt-1 text-sm text-[#0A1633]/65">
+                  Demandes envoyées depuis le bouton « Demander à l’administrateur » du catalogue.
+                </p>
+              </div>
+
+              {messagesAdmin.length === 0 ? (
+                <div className="rounded-3xl border border-[#0A1633]/10 bg-white p-10 text-center text-sm text-[#0A1633]/65">
+                  Aucun message reçu pour le moment.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {messagesAdmin.map((msg) => (
+                    <article
+                      key={msg.id}
+                      className={`rounded-3xl border bg-white p-6 shadow-2xs transition ${
+                        msg.lu ? 'border-[#0A1633]/10' : 'border-[#2340F5]/40 ring-1 ring-[#2340F5]/15'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-lg font-bold text-[#0A1633]">{msg.sujet}</span>
+                            {!msg.lu ? (
+                              <span className="rounded-full bg-[#2340F5] px-2.5 py-0.5 text-xs font-bold text-white">
+                                Nouveau
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-[#0F7A55]/12 px-2.5 py-0.5 text-xs font-semibold text-[#0F7A55]">
+                                Traité
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#0A1633]/65">
+                            <strong className="font-semibold text-[#0A1633]">{msg.nom}</strong>
+                            <span className="inline-flex items-center gap-1 tabular-nums">
+                              <Phone className="h-3.5 w-3.5 text-[#2340F5]" />
+                              {msg.telephone}
+                            </span>
+                            {msg.email && <span>{msg.email}</span>}
+                            <span className="tabular-nums">
+                              {new Date(msg.cree_le).toLocaleString('fr-FR', {
+                                day: '2-digit',
+                                month: 'short',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <a
+                            href={lienWhatsApp(
+                              `Bonjour ${msg.nom}, suite à votre demande MedAssist+ (« ${msg.sujet} ») : `,
+                            )}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#0F7A55] px-4 text-xs font-semibold text-white transition hover:bg-[#0C6546]"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            Répondre WhatsApp
+                          </a>
+                          {!msg.lu && (
+                            <button
+                              type="button"
+                              onClick={() => marquerMessageAdminLu(msg.id)}
+                              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-xs font-semibold text-[#0A1633] transition hover:bg-[#0A1633]/8"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5 text-[#0F7A55]" />
+                              Marquer traité
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <p className="mt-4 rounded-2xl bg-[#FBF8F3] p-4 text-sm leading-relaxed text-[#0A1633]/85">
+                        {msg.message}
+                      </p>
+                    </article>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </main>

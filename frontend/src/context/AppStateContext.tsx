@@ -18,6 +18,7 @@ import type {
   CategorieSoin,
   Commande,
   DemandeDevis,
+  MessageAdmin,
   MoyenPaiement,
   PlanSoinCellule,
   Quartier,
@@ -62,6 +63,41 @@ interface NouveauDevisInput {
   description: string;
 }
 
+export interface NouveauMessageAdminInput {
+  nom: string;
+  telephone: string;
+  email?: string;
+  sujet: string;
+  message: string;
+}
+
+const CLE_MESSAGES_ADMIN = 'medassist_messages_admin';
+
+const MESSAGES_ADMIN_INITIAUX: MessageAdmin[] = [
+  {
+    id: 1,
+    nom: 'Hervé Mbarga',
+    telephone: '+237 6XX XX XX XX',
+    email: 'herve.mbarga@exemple.cm',
+    sujet: 'Suivi diabète 3 fois par semaine à Bonabéri',
+    message:
+      'Bonjour, je souhaiterais savoir si un infirmier peut passer chez mon père à Bonabéri trois matins par semaine pour le contrôle de glycémie.',
+    lu: false,
+    cree_le: '2026-12-20T09:15:00+01:00',
+  },
+];
+
+function chargerMessagesAdmin(): MessageAdmin[] {
+  try {
+    const brut = window.localStorage.getItem(CLE_MESSAGES_ADMIN);
+    if (!brut) return MESSAGES_ADMIN_INITIAUX;
+    const parsed = JSON.parse(brut) as MessageAdmin[];
+    return Array.isArray(parsed) ? parsed : MESSAGES_ADMIN_INITIAUX;
+  } catch {
+    return MESSAGES_ADMIN_INITIAUX;
+  }
+}
+
 interface AppStateContextValue {
   utilisateur: Utilisateur | null;
   role: RoleUtilisateur;
@@ -101,6 +137,10 @@ interface AppStateContextValue {
   creerDevis: (input: NouveauDevisInput) => DemandeDevis;
   changerStatutDevis: (id: number, statut: StatutDevis) => void;
 
+  messagesAdmin: MessageAdmin[];
+  envoyerMessageAdmin: (input: NouveauMessageAdminInput) => MessageAdmin;
+  marquerMessageAdminLu: (id: number) => void;
+
   toasts: ToastMessage[];
   notifier: (texte: string, variante?: ToastMessage['variante']) => void;
 }
@@ -115,6 +155,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [adresses, setAdresses] = useState<Adresse[]>(ADRESSES_DEMO);
   const [commandes, setCommandes] = useState<Commande[]>(COMMANDES_INITIALES);
   const [devis, setDevis] = useState<DemandeDevis[]>(DEVIS_INITIAUX);
+  const [messagesAdmin, setMessagesAdmin] = useState<MessageAdmin[]>(chargerMessagesAdmin);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const notifier = (texte: string, variante: ToastMessage['variante'] = 'nuit') => {
@@ -297,6 +338,43 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     notifier('Statut du devis mis à jour.');
   };
 
+  const envoyerMessageAdmin = (input: NouveauMessageAdminInput): MessageAdmin => {
+    const nouveau: MessageAdmin = {
+      id: Date.now(),
+      nom: input.nom.trim(),
+      telephone: input.telephone.trim(),
+      email: input.email?.trim() || undefined,
+      sujet: input.sujet.trim(),
+      message: input.message.trim(),
+      lu: false,
+      cree_le: new Date().toISOString(),
+    };
+    setMessagesAdmin((prev) => {
+      const maj = [nouveau, ...prev];
+      try {
+        window.localStorage.setItem(CLE_MESSAGES_ADMIN, JSON.stringify(maj));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return maj;
+    });
+    notifier('Message envoyé à l’administrateur ! Il vous répondra rapidement.', 'foret');
+    return nouveau;
+  };
+
+  const marquerMessageAdminLu = (id: number) => {
+    setMessagesAdmin((prev) => {
+      const maj = prev.map((m) => (m.id === id ? { ...m, lu: true } : m));
+      try {
+        window.localStorage.setItem(CLE_MESSAGES_ADMIN, JSON.stringify(maj));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return maj;
+    });
+    notifier('Message marqué comme traité.');
+  };
+
   const value = useMemo<AppStateContextValue>(
     () => ({
       utilisateur,
@@ -329,11 +407,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       devis,
       creerDevis,
       changerStatutDevis,
+      messagesAdmin,
+      envoyerMessageAdmin,
+      marquerMessageAdminLu,
       toasts,
       notifier,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [utilisateur, soins, quartiers, beneficiaires, adresses, commandes, devis, toasts],
+    [utilisateur, soins, quartiers, beneficiaires, adresses, commandes, devis, messagesAdmin, toasts],
   );
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
