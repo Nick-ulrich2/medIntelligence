@@ -108,7 +108,7 @@ interface AppStateContextValue {
 const AppStateContext = createContext<AppStateContextValue | null>(null);
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
-  const [utilisateur, setUtilisateur] = useState<Utilisateur | null>(UTILISATEURS_DEMO.patient);
+  const [utilisateur, setUtilisateur] = useState<Utilisateur | null>(null);
   const [soins, setSoins] = useState<Soin[]>(CATALOGUE_SOINS);
   const [quartiers, setQuartiers] = useState<Quartier[]>(QUARTIERS_DOUALA);
   const [beneficiaires, setBeneficiaires] = useState<Beneficiaire[]>(BENEFICIAIRES_DEMO);

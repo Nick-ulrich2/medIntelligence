@@ -1,22 +1,28 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertTriangle,
   ArrowRight,
+  Banknote,
   Building2,
   CalendarHeart,
   Check,
+  ChevronDown,
   Clock,
   HeartPulse,
   MapPin,
   MessageCircle,
   Moon,
+  PhoneCall,
   Plus,
+  Search,
   ShieldCheck,
+  Smartphone,
   Star,
   Stethoscope,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { FilDuSoin } from '../components/FilDuSoin';
 import { useAppState } from '../context/AppStateContext';
 import { AVIS_FAMILLES } from '../data/mockData';
@@ -83,14 +89,103 @@ const ETAPES_RECIT = [
   },
 ];
 
+function EtoilesNote({ note }: { note: number }) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="flex items-center gap-0.5" aria-label={`Note ${note} sur 5`}>
+        {[1, 2, 3, 4, 5].map((index) => {
+          const pleine = note >= index;
+          const demie = !pleine && note >= index - 0.5;
+          return (
+            <span key={index} className="relative inline-flex h-4 w-4">
+              <Star className="h-4 w-4 text-[#0A1633]/15" />
+              {pleine && (
+                <Star className="absolute inset-0 h-4 w-4 fill-[#FFB547] text-[#FFB547]" />
+              )}
+              {demie && (
+                <span className="absolute inset-y-0 left-0 w-1/2 overflow-hidden">
+                  <Star className="h-4 w-4 fill-[#FFB547] text-[#FFB547]" />
+                </span>
+              )}
+            </span>
+          );
+        })}
+      </div>
+      <span className="text-xs font-bold text-[#0A1633]/70 tabular-nums">
+        {note.toFixed(1).replace('.', ',')}
+      </span>
+    </div>
+  );
+}
+
+const FAQ_ACCUEIL = [
+  {
+    question: 'Faut-il une ordonnance pour commander un soin ?',
+    reponse:
+      'Pour les soins courants (toilette, aide aux seniors, prise de tension, garde de nuit), aucune ordonnance n’est nécessaire. Pour une injection, une perfusion ou un soin médical prescrit, il suffit d’avoir votre ordonnance à présenter au soignant lors de sa visite.',
+  },
+  {
+    question: 'Quels moyens de paiement acceptez-vous ?',
+    reponse:
+      'Vous pouvez payer en toute simplicité par MTN MoMo, Orange Money ou directement en espèces à la visite. Le montant exact en FCFA (soin + déplacement) est toujours affiché avant de confirmer.',
+  },
+  {
+    question: 'Les soignants sont-ils vraiment diplômés et vérifiés ?',
+    reponse:
+      'Oui. Chaque infirmier, kinésithérapeute, médecin et aide-soignant est recruté avec vérification de son diplôme d’État, de son inscription à l’Ordre et de sa pièce d’identité avant sa première visite.',
+  },
+  {
+    question: 'Puis-je commander un soin pour mes parents ou un proche âgé ?',
+    reponse:
+      'Tout à fait. Vous pouvez commander depuis Douala ou depuis l’étranger pour votre maman, votre papa ou un proche. Vous recevez le suivi en direct et le compte rendu de chaque visite.',
+  },
+  {
+    question: 'Puis-je annuler ou déplacer un rendez-vous ?',
+    reponse:
+      'Oui, vous pouvez reprogrammer ou annuler gratuitement depuis votre espace patient ou sur WhatsApp avant le départ du soignant.',
+  },
+  {
+    question: 'Dans quels quartiers de Douala intervenez-vous ?',
+    reponse:
+      'Nous intervenons dans plus de 25 quartiers de Douala (Bonamoussadi, Akwa, Bonapriso, Makepe, Logpom, Bonabéri, Kotto, Bali, Deido, Ndogbong…). Si votre quartier n’apparaît pas encore, écrivez-nous sur WhatsApp pour vérifier une disponibilité.',
+  },
+];
+
 export function HomePage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { quartiers, soins } = useAppState();
   const [statutIndex, setStatutIndex] = useState(0);
   const [etapeActive, setEtapeActive] = useState(0);
+  const [faqOuverte, setFaqOuverte] = useState<number | null>(0);
 
   const quartiersDesservis = quartiers.filter((q) => q.desservi);
-  const soinsPopulaires = soins.filter((s) => s.visible && s.populaire).slice(0, 6);
+  const soinsVisibles = soins.filter((s) => s.visible);
+  const soinsPopulaires = soinsVisibles.filter((s) => s.populaire).slice(0, 6);
+
+  const [rechercheSoinSlug, setRechercheSoinSlug] = useState<string>(soinsVisibles[0]?.slug ?? '');
+  const [rechercheQuartierId, setRechercheQuartierId] = useState<string>('');
+
+  const quartierSelectionne = quartiers.find((q) => String(q.id) === rechercheQuartierId);
+
+  const soumettreRechercheRapide = (e: FormEvent) => {
+    e.preventDefault();
+    if (quartierSelectionne && !quartierSelectionne.desservi) {
+      window.open(
+        lienWhatsApp(
+          `Bonjour MedAssist+, j’aimerais vérifier si vous intervenez dans le quartier ${quartierSelectionne.nom} à Douala.`,
+        ),
+        '_blank',
+        'noreferrer',
+      );
+      return;
+    }
+    const params = new URLSearchParams();
+    if (rechercheSoinSlug) params.set('soin', rechercheSoinSlug);
+    if (rechercheQuartierId) params.set('quartier', rechercheQuartierId);
+    const qs = params.toString();
+    navigate(qs ? `/commander?${qs}` : '/commander');
+  };
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -282,6 +377,100 @@ export function HomePage() {
           <div className="mt-8 sm:mt-10">
             <FilDuSoin />
           </div>
+
+          {/* Barre de recherche rapide (Soin + Quartier à Douala) */}
+          <form
+            onSubmit={soumettreRechercheRapide}
+            aria-label="Recherche rapide d’un soin à Douala"
+            className="mt-8 rounded-3xl border border-[#0A1633]/10 bg-white p-3 shadow-md shadow-[#0A1633]/5 sm:p-4"
+          >
+            <div className="grid items-center gap-3 md:grid-cols-12">
+              <label className="block md:col-span-5">
+                <span className="mb-1 block px-1 text-xs font-semibold text-[#0A1633]/60">
+                  Quel soin recherchez-vous ?
+                </span>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#2340F5]" />
+                  <select
+                    value={rechercheSoinSlug}
+                    onChange={(e) => setRechercheSoinSlug(e.target.value)}
+                    className="min-h-[48px] w-full appearance-none rounded-2xl border border-[#0A1633]/12 bg-[#FBF8F3] py-2.5 pr-9 pl-10 text-sm font-medium text-[#0A1633]"
+                  >
+                    {soinsVisibles.map((s) => (
+                      <option key={s.id} value={s.slug}>
+                        {s.nom} · {formatFCFA(s.prix)}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#0A1633]/50" />
+                </div>
+              </label>
+
+              <label className="block md:col-span-4">
+                <span className="mb-1 block px-1 text-xs font-semibold text-[#0A1633]/60">
+                  Votre quartier à Douala
+                </span>
+                <div className="relative">
+                  <MapPin className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#0F7A55]" />
+                  <select
+                    value={rechercheQuartierId}
+                    onChange={(e) => setRechercheQuartierId(e.target.value)}
+                    className="min-h-[48px] w-full appearance-none rounded-2xl border border-[#0A1633]/12 bg-[#FBF8F3] py-2.5 pr-9 pl-10 text-sm font-medium text-[#0A1633]"
+                  >
+                    <option value="">Choisir mon quartier…</option>
+                    {quartiers.map((q) => (
+                      <option key={q.id} value={String(q.id)}>
+                        {q.nom} {q.desservi ? '' : '(sur demande)'}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#0A1633]/50" />
+                </div>
+              </label>
+
+              <div className="md:col-span-3 md:self-end">
+                <button
+                  type="submit"
+                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2340F5] px-5 text-sm font-semibold text-white shadow-sm shadow-[#2340F5]/20 transition hover:bg-[#1B33CC]"
+                >
+                  <span>
+                    {quartierSelectionne && !quartierSelectionne.desservi
+                      ? 'Vérifier sur WhatsApp'
+                      : 'Commander'}
+                  </span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {quartierSelectionne && (
+              <p
+                className={`mt-2.5 flex items-center gap-1.5 px-1 text-xs font-medium ${
+                  quartierSelectionne.desservi ? 'text-[#0F7A55]' : 'text-[#B26B00]'
+                }`}
+              >
+                {quartierSelectionne.desservi ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      <strong>{quartierSelectionne.nom}</strong> est couvert · frais de déplacement{' '}
+                      <span className="tabular-nums">
+                        +{formatFCFA(quartierSelectionne.frais_deplacement)}
+                      </span>
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      <strong>{quartierSelectionne.nom}</strong> n’est pas encore en commande
+                      directe : cliquez pour vérifier une disponibilité sur WhatsApp.
+                    </span>
+                  </>
+                )}
+              </p>
+            )}
+          </form>
         </div>
       </section>
 
@@ -300,6 +489,40 @@ export function HomePage() {
               {q.nom}
             </span>
           ))}
+        </div>
+      </section>
+
+      {/* BANDEAU MOYENS DE PAIEMENT & RÉASSURANCE */}
+      <section
+        aria-label="Moyens de paiement et garanties"
+        className="border-b border-[#0A1633]/8 bg-[#F3F5FA]/70 py-4"
+      >
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-6 gap-y-2.5 px-4 text-xs font-semibold text-[#0A1633]/80 sm:px-6 sm:text-sm lg:justify-between lg:px-8">
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <span className="text-[#0A1633]/55">Paiement accepté :</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 shadow-2xs ring-1 ring-[#0A1633]/8">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#FFB547]" />
+              MTN MoMo
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 shadow-2xs ring-1 ring-[#0A1633]/8">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#FF6B00]" />
+              Orange Money
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 shadow-2xs ring-1 ring-[#0A1633]/8">
+              <Banknote className="h-3.5 w-3.5 text-[#0F7A55]" />
+              Paiement à la visite
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-[#0A1633]/70">
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="h-4 w-4 text-[#0F7A55]" />
+              Soignants diplômés vérifiés
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Smartphone className="h-4 w-4 text-[#2340F5]" />
+              Données de santé protégées
+            </span>
+          </div>
         </div>
       </section>
 
@@ -547,30 +770,44 @@ export function HomePage() {
           </div>
 
           <div className="mt-12">
-            <p className="text-xs font-bold tracking-[0.16em] text-[#2340F5] uppercase">
-              ILS NOUS FONT CONFIANCE À DOUALA
-            </p>
-            <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {AVIS_FAMILLES.map((avis) => (
-                <article
-                  key={avis.nom}
-                  className="flex flex-col justify-between rounded-2xl border border-[#0A1633]/8 bg-[#FBF8F3] p-5"
-                >
-                  <div>
-                    <div className="flex gap-0.5 text-[#FFB547]">
-                      {Array.from({ length: avis.note }).map((_, i) => (
-                        <Star key={i} className="h-4 w-4 fill-current" />
-                      ))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold tracking-[0.16em] text-[#2340F5] uppercase">
+                ILS NOUS FONT CONFIANCE À DOUALA
+              </p>
+              <span className="text-xs text-[#0A1633]/50">
+                Passez la souris sur un avis pour mettre en pause
+              </span>
+            </div>
+
+            {/* Carrousel continu limité à la largeur de la section, très lent, pause au survol */}
+            <div className="relative mt-5 overflow-hidden">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-gradient-to-r from-white to-transparent sm:w-12"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-gradient-to-l from-white to-transparent sm:w-12"
+              />
+
+              <div className="flex w-max animate-marquee-avis gap-5 py-1">
+                {[...AVIS_FAMILLES, ...AVIS_FAMILLES].map((avis, idx) => (
+                  <article
+                    key={`${avis.nom}-${idx}`}
+                    className="flex w-[290px] shrink-0 flex-col justify-between rounded-2xl border border-[#0A1633]/8 bg-[#FBF8F3] p-5 transition hover:border-[#2340F5]/30 hover:shadow-sm sm:w-[320px]"
+                  >
+                    <div>
+                      <EtoilesNote note={avis.note} />
+                      <p className="mt-3 text-[15px] leading-relaxed text-[#0A1633]/85">
+                        {avis.texte}
+                      </p>
                     </div>
-                    <p className="mt-3 text-[15px] leading-relaxed text-[#0A1633]/85">
-                      {avis.texte}
+                    <p className="mt-4 text-xs font-semibold text-[#0A1633]/65">
+                      {avis.nom} · {avis.quartier}
                     </p>
-                  </div>
-                  <p className="mt-4 text-xs font-semibold text-[#0A1633]/65">
-                    {avis.nom} · {avis.quartier}
-                  </p>
-                </article>
-              ))}
+                  </article>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -628,6 +865,77 @@ export function HomePage() {
               Douala et environs
             </span>
           </div>
+        </div>
+      </section>
+
+      {/* SECTION FAQ EN ACCORDÉON */}
+      <section aria-labelledby="titre-faq" className="mx-auto max-w-4xl px-4 pb-12 sm:px-6 lg:px-8">
+        <div className="text-center">
+          <p className="text-xs font-bold tracking-[0.16em] text-[#2340F5] uppercase">
+            QUESTIONS FRÉQUENTES
+          </p>
+          <h2 id="titre-faq" className="mt-2 font-editorial text-4xl text-[#0A1633] sm:text-5xl">
+            Tout savoir avant{' '}
+            <span className="italic text-[#2340F5]">votre première visite</span>
+          </h2>
+        </div>
+
+        <div className="mt-8 space-y-3">
+          {FAQ_ACCUEIL.map((item, idx) => {
+            const ouverte = faqOuverte === idx;
+            return (
+              <div
+                key={item.question}
+                className="overflow-hidden rounded-2xl border border-[#0A1633]/10 bg-white transition hover:border-[#2340F5]/30"
+              >
+                <button
+                  type="button"
+                  aria-expanded={ouverte}
+                  onClick={() => setFaqOuverte(ouverte ? null : idx)}
+                  className="flex min-h-[60px] w-full items-center justify-between gap-4 px-5 py-4 text-left text-base font-semibold text-[#0A1633]"
+                >
+                  <span>{item.question}</span>
+                  <ChevronDown
+                    className={`h-5 w-5 shrink-0 text-[#2340F5] transition-transform duration-200 ${
+                      ouverte ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                <AnimatePresence initial={false}>
+                  {ouverte && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <p className="border-t border-[#0A1633]/6 px-5 pt-3 pb-5 text-[15px] leading-relaxed text-[#0A1633]/75">
+                        {item.reponse}
+                      </p>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* MENTION URGENCE VITALE (Standard santé international) */}
+        <div
+          role="note"
+          className="mt-8 flex items-start gap-3.5 rounded-2xl border border-[#E2513A]/25 bg-[#E2513A]/5 p-4 text-sm text-[#0A1633]/85 sm:items-center sm:p-5"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E2513A]/15 text-[#E2513A]">
+            <PhoneCall className="h-5 w-5" />
+          </span>
+          <p className="leading-relaxed">
+            <strong className="font-semibold text-[#0A1633]">En cas d’urgence vitale</strong>{' '}
+            (douleur thoracique, perte de connaissance, difficulté respiratoire), ne commandez pas
+            en ligne : appelez immédiatement le{' '}
+            <strong className="font-semibold text-[#E2513A] tabular-nums">119 (SAMU)</strong> ou
+            rendez-vous aux urgences les plus proches.
+          </p>
         </div>
       </section>
 

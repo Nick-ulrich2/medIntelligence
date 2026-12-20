@@ -101,8 +101,13 @@ export function CommanderPage() {
   const [creneau, setCreneau] = useState('09:00 – 11:00');
 
   // Étape 3 : adresse à Douala
-  const [quartierId, setQuartierId] = useState<number>(6); // Bonamoussadi par défaut
-  const [position, setPosition] = useState({ lat: 4.0882, lng: 9.7396 });
+  const quartierParam = Number(searchParams.get('quartier'));
+  const quartierInitial = quartiers.find((q) => q.id === quartierParam) ?? quartiers.find((q) => q.id === 6) ?? quartiers[0];
+  const [quartierId, setQuartierId] = useState<number>(quartierInitial?.id ?? 6);
+  const [position, setPosition] = useState({
+    lat: quartierInitial?.lat ?? 4.0882,
+    lng: quartierInitial?.lng ?? 9.7396,
+  });
   const [repere, setRepere] = useState('Portail bleu après la pharmacie du carrefour');
   const [telephone, setTelephone] = useState('+237 6 99 41 20 18');
   const [besoin, setBesoin] = useState('');

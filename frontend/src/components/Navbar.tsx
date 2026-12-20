@@ -8,7 +8,7 @@ import { LogoMedAssist } from './LogoMedAssist';
 
 export function Navbar() {
   const { t } = useTranslation();
-  const { utilisateur, role, changerRoleDemo } = useAppState();
+  const { utilisateur, role } = useAppState();
   const [menuOuvert, setMenuOuvert] = useState(false);
   const [horsLigne, setHorsLigne] = useState(!navigator.onLine);
   const location = useLocation();
@@ -45,34 +45,6 @@ export function Navbar() {
           <span>{t('common.offlineBanner')}</span>
         </div>
       )}
-
-      {/* Bandeau discret de bascule de rôle démo pour tester tout le MVP V1a en 1 clic */}
-      <div className="border-b border-[#0A1633]/8 bg-[#0A1633] px-4 py-1.5 text-xs text-white/80">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
-          <span className="hidden sm:inline">{t('common.demoNotice')}</span>
-          <div className="flex items-center gap-1.5">
-            <span className="text-white/55">{t('common.switchRole')} :</span>
-            {(['visiteur', 'patient', 'coordinatrice'] as const).map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => changerRoleDemo(r)}
-                className={`rounded-full px-2.5 py-0.5 text-xs font-medium transition ${
-                  role === r
-                    ? 'bg-[#2340F5] text-white'
-                    : 'bg-white/10 text-white/75 hover:bg-white/20'
-                }`}
-              >
-                {r === 'visiteur'
-                  ? 'Visiteur'
-                  : r === 'patient'
-                    ? 'Patient (Clarisse)'
-                    : 'Back-office (Brigitte)'}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
 
       <header className="sticky top-0 z-40 border-b border-[#0A1633]/8 bg-[#FBF8F3]/90 backdrop-blur-md">
         <nav
@@ -168,8 +140,13 @@ export function Navbar() {
               <div className="mt-10 divide-y divide-white/12">
                 {[
                   ...liensPublics,
-                  { to: '/espace', label: t('nav.patientSpace') },
-                  { to: '/back-office', label: t('nav.backOffice') },
+                  ...(utilisateur
+                    ? [
+                        role === 'coordinatrice' || role === 'administrateur'
+                          ? { to: '/back-office', label: t('nav.backOffice') }
+                          : { to: '/espace', label: t('nav.patientSpace') },
+                      ]
+                    : []),
                 ].map((item, idx) => (
                   <motion.div
                     key={item.to}

@@ -10,8 +10,9 @@ export function Footer() {
         <div className="space-y-4 md:col-span-2">
           <LogoMedAssist dark size="lg" />
           <p className="max-w-md text-base leading-relaxed text-white/70">
-            Des soins de santé de proximité à Douala : infirmiers, kinésithérapeutes, médecins et
-            aides aux seniors diplômés, chez vous en toute confiance.
+            Des soins de santé de proximité à Douala : médecins spécialistes, médecins, infirmiers,
+            kinésithérapeutes, aides-soignants et aides aux seniors diplômés, chez vous en toute
+            confiance.
           </p>
           <div className="flex flex-wrap gap-3 pt-1">
             <a
@@ -51,13 +52,8 @@ export function Footer() {
               </Link>
             </li>
             <li>
-              <Link to="/espace" className="hover:text-white">
-                Espace patient / aidant
-              </Link>
-            </li>
-            <li>
-              <Link to="/back-office" className="hover:text-white">
-                Back-office coordinatrice
+              <Link to="/connexion" className="hover:text-white">
+                Se connecter / Créer un compte
               </Link>
             </li>
           </ul>
@@ -72,11 +68,11 @@ export function Footer() {
             </li>
             <li className="flex items-center gap-2">
               <Phone className="h-4 w-4 shrink-0 text-[#FFB547]" />
-              <span className="tabular-nums">+237 698 18 58 32 / 671 57 58 01</span>
+              <span className="tabular-nums">+237 6XX XX XX XX</span>
             </li>
             <li className="flex items-center gap-2">
               <Mail className="h-4 w-4 shrink-0 text-[#FFB547]" />
-              <span>contactmedassistplus@gmail.com</span>
+              <span>contact.medassist.plus@gmail.com</span>
             </li>
             <li className="flex items-start gap-2 pt-2 text-xs text-white/60">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0F7A55]" />
