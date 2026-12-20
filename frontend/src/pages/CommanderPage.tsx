@@ -19,6 +19,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { DoualaMapPicker } from '../components/DoualaMapPicker';
 import { LogoMedAssist } from '../components/LogoMedAssist';
 import { useAppState } from '../context/AppStateContext';
+import { extraireErreursChamps } from '../services/api';
 import type { Commande, MoyenPaiement } from '../types/medassist';
 import { formatDuree, formatFCFA, LIBELLE_PAIEMENT, lienWhatsApp } from '../utils/format';
 
@@ -50,12 +51,13 @@ function detecterOperateurCameroun(tel: string): 'mtn_momo' | 'orange_money' | n
 }
 
 const CRENEAUX = [
-  { id: '07:00 – 09:00', complet: true, urgentSiAujourdhui: false },
-  { id: '09:00 – 11:00', complet: false, urgentSiAujourdhui: true },
-  { id: '11:00 – 13:00', complet: false, urgentSiAujourdhui: false },
-  { id: '14:00 – 16:00', complet: false, urgentSiAujourdhui: false },
-  { id: '16:00 – 18:00', complet: true, urgentSiAujourdhui: false },
-  { id: '18:00 – 20:00', complet: false, urgentSiAujourdhui: false },
+  { id: '06 h 30 – 08 h 30', complet: false, urgentSiAujourdhui: true },
+  { id: '08 h 30 – 10 h 30', complet: false, urgentSiAujourdhui: true },
+  { id: '10 h 30 – 12 h 30', complet: false, urgentSiAujourdhui: false },
+  { id: '12 h 30 – 14 h 30', complet: false, urgentSiAujourdhui: false },
+  { id: '14 h 30 – 16 h 30', complet: false, urgentSiAujourdhui: false },
+  { id: '16 h 30 – 18 h 30', complet: false, urgentSiAujourdhui: false },
+  { id: '18 h 30 – 20 h 30', complet: false, urgentSiAujourdhui: false },
 ];
 
 /** Gerbe de 14 croix « + » de la marque MedAssist+ (Design v2 p. 8) */
@@ -108,6 +110,7 @@ export function CommanderPage() {
     ajouterBeneficiaire,
     quartiers,
     creerCommande,
+    notifier,
   } = useAppState();
 
   const joursDisponibles = useMemo(() => genererProchainsJours(5), []);
@@ -130,7 +133,7 @@ export function CommanderPage() {
 
   // Étape 2 : jour & créneau (dates dynamiques à partir d'aujourd'hui)
   const [dateSoin, setDateSoin] = useState(joursDisponibles[0].iso);
-  const [creneau, setCreneau] = useState('09:00 – 11:00');
+  const [creneau, setCreneau] = useState('08 h 30 – 10 h 30');
 
   // Étape 3 : adresse à Douala (vide par défaut, raccourcis adresses enregistrées)
   const quartierParam = Number(searchParams.get('quartier'));
@@ -144,6 +147,7 @@ export function CommanderPage() {
     lng: quartierInitial?.lng ?? 9.7396,
   });
   const [repere, setRepere] = useState('');
+  const [adresseSelectionneeId, setAdresseSelectionneeId] = useState<number | undefined>(undefined);
   const [telephone, setTelephone] = useState(utilisateur?.telephone ?? '');
   const [besoin, setBesoin] = useState('');
   const [erreursEtape3, setErreursEtape3] = useState<{ repere?: string; telephone?: string }>({});
@@ -152,6 +156,7 @@ export function CommanderPage() {
   const [moyenPaiement, setMoyenPaiement] = useState<MoyenPaiement>('mtn_momo');
   const [telephonePaiement, setTelephonePaiement] = useState(utilisateur?.telephone ?? '');
   const [erreurPaiement, setErreurPaiement] = useState('');
+  const [enEnvoi, setEnEnvoi] = useState(false);
   const [attenteMobileMoney, setAttenteMobileMoney] = useState(false);
   const [commandeConfirmee, setCommandeConfirmee] = useState<Commande | null>(null);
 
@@ -201,30 +206,37 @@ export function CommanderPage() {
     setEtape(cible);
   };
 
-  const validerNouveauProche = () => {
+  const validerNouveauProche = async () => {
     if (!nouveauPrenom.trim()) return;
-    const b = ajouterBeneficiaire({
-      prenom: nouveauPrenom.trim(),
-      nom: beneficiaireActif?.nom ?? utilisateur?.nom ?? 'Famille',
-      lien: nouveauLien,
-      age: 65,
-      telephone: telephone || '+237 6XX XX XX XX',
-    });
-    setBeneficiaireId(b.id);
-    setNouveauPrenom('');
-    setAjoutProcheOuvert(false);
+    try {
+      const b = await ajouterBeneficiaire({
+        prenom: nouveauPrenom.trim(),
+        nom: beneficiaireActif?.nom ?? utilisateur?.nom ?? 'Famille',
+        lien: nouveauLien,
+        age: 65,
+        telephone: telephone || utilisateur?.telephone || '',
+      });
+      setBeneficiaireId(b.id);
+      setNouveauPrenom('');
+      setAjoutProcheOuvert(false);
+    } catch (err) {
+      const { global, champs } = extraireErreursChamps(err);
+      notifier(global ?? Object.values(champs)[0] ?? 'Impossible d’ajouter ce proche.', 'corail');
+    }
   };
 
   const appliquerAdresseEnregistree = (adrId: number) => {
     const adr = adresses.find((a) => a.id === adrId);
     if (!adr) return;
+    setAdresseSelectionneeId(adr.id);
     setQuartierId(adr.quartier_id);
     setPosition({ lat: adr.lat, lng: adr.lng });
     setRepere(adr.repere);
+    if (adr.telephone) setTelephone(adr.telephone);
     setErreursEtape3((prev) => ({ ...prev, repere: undefined }));
   };
 
-  const finaliserCommande = () => {
+  const finaliserCommande = async () => {
     if (!soinActif || !beneficiaireActif || !quartierActif || !quartierActif.desservi) return;
 
     if (moyenPaiement === 'mtn_momo' || moyenPaiement === 'orange_money') {
@@ -234,9 +246,15 @@ export function CommanderPage() {
       }
     }
     setErreurPaiement('');
+    setEnEnvoi(true);
 
-    const creerEtAfficher = () => {
-      const cmd = creerCommande({
+    const estMobileMoney = moyenPaiement === 'mtn_momo' || moyenPaiement === 'orange_money';
+    if (estMobileMoney) {
+      setAttenteMobileMoney(true);
+    }
+
+    try {
+      const cmd = await creerCommande({
         soin: soinActif,
         beneficiaire: beneficiaireActif,
         date_soin: dateSoin,
@@ -245,18 +263,26 @@ export function CommanderPage() {
         quartier: quartierActif,
         repere: repere.trim(),
         telephone: telephone.trim(),
+        telephone_paiement: telephonePaiement.trim(),
+        lat: position.lat,
+        lng: position.lng,
+        adresse_id: adresseSelectionneeId,
         besoin: besoin.trim(),
         moyen_paiement: moyenPaiement,
       });
       setAttenteMobileMoney(false);
       setCommandeConfirmee(cmd);
-    };
-
-    if (moyenPaiement === 'mtn_momo' || moyenPaiement === 'orange_money') {
-      setAttenteMobileMoney(true);
-      window.setTimeout(creerEtAfficher, 2200);
-    } else {
-      creerEtAfficher();
+    } catch (err) {
+      setAttenteMobileMoney(false);
+      const { global, champs } = extraireErreursChamps(err);
+      const msg =
+        global ??
+        Object.values(champs)[0] ??
+        'Impossible d’enregistrer la commande. Vérifiez vos informations.';
+      setErreurPaiement(msg);
+      notifier(msg, 'corail');
+    } finally {
+      setEnEnvoi(false);
     }
   };
 
@@ -740,12 +766,13 @@ export function CommanderPage() {
                           required
                           value={repere}
                           aria-invalid={Boolean(erreursEtape3.repere)}
-                          onChange={(e) => {
-                            setRepere(e.target.value);
-                            if (erreursEtape3.repere) {
-                              setErreursEtape3((p) => ({ ...p, repere: undefined }));
-                            }
-                          }}
+                        onChange={(e) => {
+                          setRepere(e.target.value);
+                          setAdresseSelectionneeId(undefined);
+                          if (erreursEtape3.repere) {
+                            setErreursEtape3((p) => ({ ...p, repere: undefined }));
+                          }
+                        }}
                           placeholder="ex. Portail bleu après la pharmacie du carrefour"
                           className={`mt-1.5 min-h-[48px] w-full rounded-2xl border bg-[#FBF8F3] px-4 text-base text-[#0A1633] placeholder:text-[#0A1633]/40 ${
                             erreursEtape3.repere ? 'border-[#E2513A]' : 'border-[#2340F5]/45'
@@ -981,7 +1008,19 @@ export function CommanderPage() {
                       </label>
                     )}
 
-                    <p className="mt-4 flex items-center gap-2 text-xs text-[#0A1633]/60">
+                      {erreurPaiement &&
+                        moyenPaiement !== 'mtn_momo' &&
+                        moyenPaiement !== 'orange_money' && (
+                          <p
+                            role="alert"
+                            className="mt-4 flex items-center gap-1.5 rounded-2xl border border-[#E2513A]/30 bg-[#E2513A]/8 px-4 py-3 text-xs font-semibold text-[#B9321E]"
+                          >
+                            <AlertCircle className="h-4 w-4 shrink-0" />
+                            {erreurPaiement}
+                          </p>
+                        )}
+
+                      <p className="mt-4 flex items-center gap-2 text-xs text-[#0A1633]/60">
                       <ShieldCheck className="h-4 w-4 shrink-0 text-[#0F7A55]" />
                       Annulation gratuite avant le départ du soignant · Paiement protégé.
                     </p>
@@ -1017,12 +1056,15 @@ export function CommanderPage() {
             ) : (
               <button
                 type="button"
+                disabled={enEnvoi}
                 onClick={finaliserCommande}
-                className="flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-full bg-[#2340F5] px-6 text-base font-semibold text-white shadow-md shadow-[#2340F5]/25 transition hover:bg-[#1B33CC]"
+                className="flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-full bg-[#2340F5] px-6 text-base font-semibold text-white shadow-md shadow-[#2340F5]/25 transition hover:bg-[#1B33CC] disabled:cursor-wait disabled:opacity-75"
               >
-                {moyenPaiement === 'a_la_visite'
-                  ? `Confirmer (${formatFCFA(montantTotal)} à la visite)`
-                  : `Payer ${formatFCFA(montantTotal)}`}
+                {enEnvoi
+                  ? 'Validation en cours…'
+                  : moyenPaiement === 'a_la_visite'
+                    ? `Confirmer (${formatFCFA(montantTotal)} à la visite)`
+                    : `Payer ${formatFCFA(montantTotal)}`}
                 <ArrowRight className="h-4 w-4" />
               </button>
             )}

@@ -21,10 +21,11 @@ import {
   Users,
   XCircle,
 } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { LogoMedAssist } from '../components/LogoMedAssist';
 import { useAppState } from '../context/AppStateContext';
+import { extraireErreursChamps } from '../services/api';
 import type { StatutCommande } from '../types/medassist';
 import { BADGE_STATUT_COMMANDE, formatFCFA, LIBELLE_PAIEMENT, lienWhatsApp } from '../utils/format';
 
@@ -68,6 +69,7 @@ export function EspacePatientPage() {
     ajouterAdresse,
     supprimerAdresse,
     mettreAJourProfil,
+    changerMotDePasse,
     deconnecter,
     notifier,
   } = useAppState();
@@ -81,7 +83,7 @@ export function EspacePatientPage() {
   const [confirmAnnulId, setConfirmAnnulId] = useState<number | null>(null);
   const [reprogId, setReprogId] = useState<number | null>(null);
   const [reprogDate, setReprogDate] = useState('');
-  const [reprogCreneau, setReprogCreneau] = useState('09:00 – 11:00');
+  const [reprogCreneau, setReprogCreneau] = useState('08 h 30 – 10 h 30');
 
   // Formulaire proche (vide par défaut, sans valeur pré-remplie)
   const [prochePrenom, setProchePrenom] = useState('');
@@ -103,6 +105,13 @@ export function EspacePatientPage() {
   const [profilPrenom, setProfilPrenom] = useState(utilisateur?.prenom ?? '');
   const [profilNom, setProfilNom] = useState(utilisateur?.nom ?? '');
   const [profilTel, setProfilTel] = useState(utilisateur?.telephone ?? '');
+
+  useEffect(() => {
+    if (!utilisateur) return;
+    setProfilPrenom(utilisateur.prenom);
+    setProfilNom(utilisateur.nom);
+    setProfilTel(utilisateur.telephone);
+  }, [utilisateur]);
   const [mdpActuel, setMdpActuel] = useState('');
   const [mdpNouveau, setMdpNouveau] = useState('');
   const [mdpConfirm, setMdpConfirm] = useState('');
@@ -166,43 +175,56 @@ export function EspacePatientPage() {
     { id: 'profil', label: 'Profil & données', icone: User },
   ];
 
-  const handleAjoutProche = (e: FormEvent) => {
+  const handleAjoutProche = async (e: FormEvent) => {
     e.preventDefault();
     if (!prochePrenom.trim()) return;
-    ajouterBeneficiaire({
-      prenom: prochePrenom.trim(),
-      nom: procheNom.trim() || profilNom || 'Famille',
-      lien: procheLien,
-      age: Number(procheAge) || 65,
-      telephone: profilTel || '+237 6XX XX XX XX',
-      allergies: procheAllergies.trim() || undefined,
-    });
-    setProchePrenom('');
-    setProcheNom('');
-    setProcheAge('');
-    setProcheAllergies('');
+    try {
+      await ajouterBeneficiaire({
+        prenom: prochePrenom.trim(),
+        nom: procheNom.trim() || profilNom || 'Famille',
+        lien: procheLien,
+        age: Number(procheAge) || 65,
+        telephone: profilTel || '',
+        allergies: procheAllergies.trim() || undefined,
+      });
+      setProchePrenom('');
+      setProcheNom('');
+      setProcheAge('');
+      setProcheAllergies('');
+    } catch (err) {
+      const { global, champs } = extraireErreursChamps(err);
+      notifier(global ?? Object.values(champs)[0] ?? 'Impossible d’ajouter ce proche.', 'corail');
+    }
   };
 
-  const handleAjoutAdresse = (e: FormEvent) => {
+  const handleAjoutAdresse = async (e: FormEvent) => {
     e.preventDefault();
     const q = quartiers.find((x) => x.id === adrQuartierId) ?? quartiers[0];
     if (!adrLibelle.trim() || !adrRepere.trim()) return;
-    ajouterAdresse({
-      beneficiaire_id: beneficiaires[0]?.id ?? 1,
-      libelle: adrLibelle.trim(),
-      quartier_id: q.id,
-      quartier_nom: q.nom,
-      repere: adrRepere.trim(),
-      telephone: profilTel || '+237 6XX XX XX XX',
-      lat: q.lat,
-      lng: q.lng,
-    });
-    setAdrLibelle('');
-    setAdrRepere('');
+    try {
+      await ajouterAdresse({
+        beneficiaire_id: beneficiaires[0]?.id ?? 0,
+        libelle: adrLibelle.trim(),
+        quartier_id: q.id,
+        quartier_nom: q.nom,
+        repere: adrRepere.trim(),
+        telephone: profilTel || '',
+        lat: q.lat,
+        lng: q.lng,
+      });
+      setAdrLibelle('');
+      setAdrRepere('');
+    } catch (err) {
+      const { global, champs } = extraireErreursChamps(err);
+      notifier(
+        global ?? Object.values(champs)[0] ?? 'Impossible d’enregistrer cette adresse.',
+        'corail',
+      );
+    }
   };
 
-  const handleDeconnexion = () => {
-    deconnecter();
+  const handleDeconnexion = async () => {
+    await deconnecter();
     navigate('/');
   };
 
@@ -720,9 +742,14 @@ export function EspacePatientPage() {
                                 <span>Confirmer l’annulation ?</span>
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    annulerCommande(cmd.id);
-                                    setConfirmAnnulId(null);
+                                  onClick={async () => {
+                                    try {
+                                      await annulerCommande(cmd.id);
+                                      setConfirmAnnulId(null);
+                                    } catch (err) {
+                                      const { global } = extraireErreursChamps(err);
+                                      notifier(global ?? 'Impossible d’annuler cette commande.', 'corail');
+                                    }
                                   }}
                                   className="rounded-full bg-[#E2513A] px-3 py-1 text-white"
                                 >
@@ -780,21 +807,31 @@ export function EspacePatientPage() {
                               onChange={(e) => setReprogCreneau(e.target.value)}
                               className="mt-1 block min-h-[44px] rounded-xl border border-[#0A1633]/15 bg-white px-3 text-sm"
                             >
-                              <option value="09:00 – 11:00">09:00 – 11:00</option>
-                              <option value="11:00 – 13:00">11:00 – 13:00</option>
-                              <option value="14:00 – 16:00">14:00 – 16:00</option>
-                              <option value="18:00 – 20:00">18:00 – 20:00</option>
+                              <option value="06 h 30 – 08 h 30">06 h 30 – 08 h 30</option>
+                              <option value="08 h 30 – 10 h 30">08 h 30 – 10 h 30</option>
+                              <option value="10 h 30 – 12 h 30">10 h 30 – 12 h 30</option>
+                              <option value="14 h 30 – 16 h 30">14 h 30 – 16 h 30</option>
+                              <option value="16 h 30 – 18 h 30">16 h 30 – 18 h 30</option>
+                              <option value="18 h 30 – 20 h 30">18 h 30 – 20 h 30</option>
                             </select>
                           </label>
                           <button
                             type="button"
-                            onClick={() => {
+                            onClick={async () => {
                               if (!reprogDate || reprogDate < aujourdhuiISO) {
                                 notifier('Choisissez une date à partir d’aujourd’hui.', 'corail');
                                 return;
                               }
-                              reprogrammerCommande(cmd.id, reprogDate, reprogCreneau);
-                              setReprogId(null);
+                              try {
+                                await reprogrammerCommande(cmd.id, reprogDate, reprogCreneau);
+                                setReprogId(null);
+                              } catch (err) {
+                                const { global } = extraireErreursChamps(err);
+                                notifier(
+                                  global ?? 'Impossible de reprogrammer cette commande.',
+                                  'corail',
+                                );
+                              }
                             }}
                             className="min-h-[44px] rounded-full bg-[#2340F5] px-5 text-xs font-semibold text-white"
                           >
@@ -842,7 +879,14 @@ export function EspacePatientPage() {
                       <button
                         type="button"
                         aria-label={`Supprimer ${b.prenom}`}
-                        onClick={() => supprimerBeneficiaire(b.id)}
+                        onClick={async () => {
+                          try {
+                            await supprimerBeneficiaire(b.id);
+                          } catch (err) {
+                            const { global } = extraireErreursChamps(err);
+                            notifier(global ?? 'Impossible de supprimer ce proche.', 'corail');
+                          }
+                        }}
                         className="flex h-10 w-10 items-center justify-center rounded-full text-[#0A1633]/45 hover:bg-[#E2513A]/10 hover:text-[#E2513A]"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -932,7 +976,14 @@ export function EspacePatientPage() {
                     <button
                       type="button"
                       aria-label={`Supprimer ${a.libelle}`}
-                      onClick={() => supprimerAdresse(a.id)}
+                      onClick={async () => {
+                        try {
+                          await supprimerAdresse(a.id);
+                        } catch (err) {
+                          const { global } = extraireErreursChamps(err);
+                          notifier(global ?? 'Impossible de supprimer cette adresse.', 'corail');
+                        }
+                      }}
                       className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#0A1633]/45 hover:bg-[#E2513A]/10 hover:text-[#E2513A]"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -1032,9 +1083,21 @@ export function EspacePatientPage() {
           {section === 'profil' && (
             <div className="grid gap-6 lg:grid-cols-12">
               <form
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  mettreAJourProfil({ prenom: profilPrenom, nom: profilNom, telephone: profilTel });
+                  try {
+                    await mettreAJourProfil({
+                      prenom: profilPrenom,
+                      nom: profilNom,
+                      telephone: profilTel,
+                    });
+                  } catch (err) {
+                    const { global, champs } = extraireErreursChamps(err);
+                    notifier(
+                      global ?? Object.values(champs)[0] ?? 'Impossible de mettre à jour le profil.',
+                      'corail',
+                    );
+                  }
                 }}
                 className="space-y-4 rounded-3xl border border-[#0A1633]/8 bg-white p-6 lg:col-span-7"
               >
@@ -1139,7 +1202,7 @@ export function EspacePatientPage() {
 
               {/* Changer mon mot de passe (avec icônes œil) */}
               <form
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
                   if (mdpNouveau.length < 8) {
                     notifier(
@@ -1152,10 +1215,20 @@ export function EspacePatientPage() {
                     notifier('Les deux mots de passe ne correspondent pas.', 'corail');
                     return;
                   }
-                  setMdpActuel('');
-                  setMdpNouveau('');
-                  setMdpConfirm('');
-                  notifier('Mot de passe modifié avec succès.', 'foret');
+                  try {
+                    await changerMotDePasse(mdpActuel, mdpNouveau);
+                    setMdpActuel('');
+                    setMdpNouveau('');
+                    setMdpConfirm('');
+                  } catch (err) {
+                    const { global, champs } = extraireErreursChamps(err);
+                    notifier(
+                      global ??
+                        Object.values(champs)[0] ??
+                        'Impossible de modifier le mot de passe.',
+                      'corail',
+                    );
+                  }
                 }}
                 className="space-y-4 rounded-3xl border border-[#0A1633]/8 bg-white p-6 lg:col-span-12"
               >

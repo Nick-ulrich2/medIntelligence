@@ -61,8 +61,12 @@ function RouteProtegee({
   raison?: 'commande' | 'espace' | 'admin' | 'action';
   rolesAutorises?: Array<'patient' | 'coordinatrice' | 'administrateur'>;
 }) {
-  const { utilisateur } = useAppState();
+  const { utilisateur, sessionChargee } = useAppState();
   const location = useLocation();
+
+  if (!sessionChargee) {
+    return <ChargementRoute />;
+  }
 
   if (!utilisateur) {
     return (

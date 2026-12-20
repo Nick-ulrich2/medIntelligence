@@ -16,6 +16,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LogoMedAssist } from '../components/LogoMedAssist';
 import { useAppState } from '../context/AppStateContext';
+import { extraireErreursChamps } from '../services/api';
 import { lienWhatsApp } from '../utils/format';
 
 type OngletAuth = 'connexion' | 'inscription' | 'oublie';
@@ -77,7 +78,16 @@ function BoutonGoogleInactif() {
 }
 
 export function AuthPage() {
-  const { connecter, inscrire, notifier } = useAppState();
+  const {
+    connecter,
+    demanderCodeConnexion,
+    connecterParCode,
+    demanderInscription,
+    validerInscription,
+    renvoyerCodeVerification,
+    motDePasseOublie,
+    reinitialiserMotDePasse,
+  } = useAppState();
   const navigate = useNavigate();
   const location = useLocation();
   const etatRedirection = location.state as {
@@ -91,13 +101,21 @@ export function AuthPage() {
   const [modeOtpConnexion, setModeOtpConnexion] = useState(false);
   const [otpEnvoye, setOtpEnvoye] = useState(false);
 
-  // Champs connexion (vides par défaut, avec placeholders discrets)
-  const [email, setEmail] = useState('');
+  // Champs connexion (vides par défaut, sauf si "Se souvenir de moi" avait été coché)
+  const emailMemorise = (() => {
+    try {
+      return window.localStorage.getItem('medassist_remember_email') ?? '';
+    } catch {
+      return '';
+    }
+  })();
+  const [email, setEmail] = useState(emailMemorise);
   const [motDePasse, setMotDePasse] = useState('');
   const [voirMdp, setVoirMdp] = useState(false);
-  const [seSouvenirDeMoi, setSeSouvenirDeMoi] = useState(false);
+  const [seSouvenirDeMoi, setSeSouvenirDeMoi] = useState(Boolean(emailMemorise));
   const [codeOtp, setCodeOtp] = useState('');
   const [enChargement, setEnChargement] = useState(false);
+  const [erreurGlobale, setErreurGlobale] = useState<string | null>(null);
   const [erreursConnexion, setErreursConnexion] = useState<{
     email?: string;
     motDePasse?: string;
@@ -137,7 +155,20 @@ export function AuthPage() {
   const [nouveauMdp, setNouveauMdp] = useState('');
   const [voirNouveauMdp, setVoirNouveauMdp] = useState(false);
 
-  const soumettreConnexion = (e: FormEvent) => {
+  const redirigerApresAuth = (roleUtilisateur: string) => {
+    if (roleUtilisateur === 'coordinatrice' || roleUtilisateur === 'administrateur') {
+      navigate(destinationApresAuth || '/back-office', { replace: true });
+    } else {
+      navigate(
+        destinationApresAuth && destinationApresAuth !== '/back-office'
+          ? destinationApresAuth
+          : '/espace',
+        { replace: true },
+      );
+    }
+  };
+
+  const soumettreConnexion = async (e: FormEvent) => {
     e.preventDefault();
     const errs: { email?: string; motDePasse?: string; codeOtp?: string } = {};
     const emailPropre = email.trim();
@@ -161,40 +192,51 @@ export function AuthPage() {
     }
 
     setErreursConnexion({});
+    setErreurGlobale(null);
     setEnChargement(true);
 
-    if (modeOtpConnexion && !otpEnvoye) {
-      window.setTimeout(() => {
-        setEnChargement(false);
+    try {
+      if (modeOtpConnexion && !otpEnvoye) {
+        await demanderCodeConnexion(emailPropre);
         setOtpEnvoye(true);
-        notifier('Code de connexion (6 chiffres) envoyé par e-mail · valide 10 min.');
-      }, 450);
-      return;
-    }
-
-    const cible = emailPropre.toLowerCase().includes('brigitte') ? 'coordinatrice' : 'patient';
-    if (seSouvenirDeMoi) {
-      window.localStorage.setItem('medassist_remember_email', emailPropre);
-    } else {
-      window.localStorage.removeItem('medassist_remember_email');
-    }
-
-    window.setTimeout(() => {
-      setEnChargement(false);
-      connecter(emailPropre, cible);
-      if (cible === 'coordinatrice') {
-        navigate('/back-office', { replace: true });
-      } else {
-        navigate(destinationApresAuth && destinationApresAuth !== '/back-office' ? destinationApresAuth : '/espace', {
-          replace: true,
-        });
+        return;
       }
-    }, 550);
+
+      try {
+        if (seSouvenirDeMoi) {
+          window.localStorage.setItem('medassist_remember_email', emailPropre);
+        } else {
+          window.localStorage.removeItem('medassist_remember_email');
+        }
+      } catch {
+        // Ignore storage errors
+      }
+
+      const user = modeOtpConnexion
+        ? await connecterParCode(emailPropre, codeOtp.trim())
+        : await connecter(emailPropre, motDePasse);
+      redirigerApresAuth(user.role);
+    } catch (err) {
+      const { global, champs } = extraireErreursChamps(err, {
+        identifiant: 'email',
+        mot_de_passe: 'motDePasse',
+        code: 'codeOtp',
+      });
+      if (Object.keys(champs).length > 0) {
+        setErreursConnexion(champs);
+      }
+      if (global) {
+        setErreurGlobale(global);
+      }
+    } finally {
+      setEnChargement(false);
+    }
   };
 
-  const soumettreInscription = (e: FormEvent) => {
+  const soumettreInscription = async (e: FormEvent) => {
     e.preventDefault();
     const errs: typeof erreursInscription = {};
+    setErreurGlobale(null);
 
     if (etapeInscription === 1) {
       if (!prenom.trim()) errs.prenom = 'Entrez votre prénom.';
@@ -223,16 +265,45 @@ export function AuthPage() {
         errs.confirmMdp = 'Les deux mots de passe ne correspondent pas.';
       }
       if (!consentementSante) {
-        errs.consentementSante = 'Vous devez accepter les conditions et le traitement des données de santé.';
+        errs.consentementSante =
+          'Vous devez accepter les conditions et le traitement des données de santé.';
       }
       if (Object.keys(errs).length > 0) {
         setErreursInscription(errs);
         return;
       }
+
       setErreursInscription({});
-      setEtapeInscription(3);
-      setDelaiRenvoiOtp(60);
-      notifier('Code de vérification envoyé par e-mail (valide 10 min · 5 essais max).');
+      setEnChargement(true);
+      try {
+        await demanderInscription({
+          prenom: prenom.trim(),
+          nom: nom.trim(),
+          email: email.trim(),
+          telephone: telephone.trim(),
+          mot_de_passe: motDePasse,
+        });
+        setEtapeInscription(3);
+        setDelaiRenvoiOtp(60);
+      } catch (err) {
+        const { global, champs } = extraireErreursChamps(err, {
+          mot_de_passe: 'motDePasse',
+          accepte_donnees_sante: 'consentementSante',
+          accepte_cgu: 'consentementSante',
+        });
+        // Si une erreur concerne un champ de l'étape 1 (ex. email ou téléphone déjà utilisé), revenir à l'étape 1
+        if (champs.email || champs.telephone || champs.prenom || champs.nom) {
+          setEtapeInscription(1);
+        }
+        if (Object.keys(champs).length > 0) {
+          setErreursInscription(champs);
+        }
+        if (global) {
+          setErreurGlobale(global);
+        }
+      } finally {
+        setEnChargement(false);
+      }
       return;
     }
 
@@ -243,41 +314,58 @@ export function AuthPage() {
 
     setErreursInscription({});
     setEnChargement(true);
-    window.setTimeout(() => {
-      setEnChargement(false);
-      inscrire({
-        prenom: prenom.trim(),
-        nom: nom.trim(),
-        email: email.trim(),
-        telephone: telephone.trim(),
+    try {
+      const user = await validerInscription(email.trim(), codeOtp.trim());
+      redirigerApresAuth(user.role);
+    } catch (err) {
+      const { global, champs } = extraireErreursChamps(err, {
+        code: 'codeOtp',
+        identifiant: 'codeOtp',
       });
-      navigate(
-        destinationApresAuth && destinationApresAuth !== '/back-office'
-          ? destinationApresAuth
-          : '/espace',
-        { replace: true },
-      );
-    }, 550);
-  };
-
-  const renvoyerCodeInscription = () => {
-    if (delaiRenvoiOtp > 0) return;
-    setDelaiRenvoiOtp(60);
-    notifier(`Nouveau code envoyé à ${email.trim()}.`);
-  };
-
-  const soumettreOublie = (e: FormEvent) => {
-    e.preventDefault();
-    if (etapeOublie === 1) {
-      setEtapeOublie(2);
-      notifier('Code de réinitialisation envoyé par e-mail.');
-      return;
+      if (Object.keys(champs).length > 0) {
+        setErreursInscription(champs);
+      }
+      if (global) {
+        setErreurGlobale(global);
+      }
+    } finally {
+      setEnChargement(false);
     }
-    notifier('Mot de passe réinitialisé avec succès ! Connectez-vous.', 'foret');
-    setOnglet('connexion');
-    setEtapeOublie(1);
-    setCodeOtp('');
-    setNouveauMdp('');
+  };
+
+  const renvoyerCodeInscription = async () => {
+    if (delaiRenvoiOtp > 0) return;
+    setErreurGlobale(null);
+    try {
+      await renvoyerCodeVerification(email.trim());
+      setDelaiRenvoiOtp(60);
+    } catch (err) {
+      const { global } = extraireErreursChamps(err);
+      if (global) setErreurGlobale(global);
+    }
+  };
+
+  const soumettreOublie = async (e: FormEvent) => {
+    e.preventDefault();
+    setErreurGlobale(null);
+    setEnChargement(true);
+    try {
+      if (etapeOublie === 1) {
+        await motDePasseOublie(email.trim());
+        setEtapeOublie(2);
+        return;
+      }
+      await reinitialiserMotDePasse(email.trim(), codeOtp.trim(), nouveauMdp);
+      setOnglet('connexion');
+      setEtapeOublie(1);
+      setCodeOtp('');
+      setNouveauMdp('');
+    } catch (err) {
+      const { global, champs } = extraireErreursChamps(err);
+      setErreurGlobale(global ?? Object.values(champs)[0] ?? 'Impossible de réinitialiser le mot de passe.');
+    } finally {
+      setEnChargement(false);
+    }
   };
 
   return (
@@ -298,6 +386,16 @@ export function AuthPage() {
                 : raisonRedirection === 'action'
                   ? 'Connectez-vous ou créez votre compte pour envoyer votre demande.'
                   : 'Connectez-vous pour accéder à votre espace personnel.'}
+            </div>
+          )}
+
+          {erreurGlobale && (
+            <div
+              role="alert"
+              className="mt-3 flex items-start gap-2.5 rounded-2xl border border-[#E2513A]/30 bg-[#E2513A]/8 px-4 py-3 text-sm font-medium text-[#B9321E]"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{erreurGlobale}</span>
             </div>
           )}
 
@@ -489,6 +587,7 @@ export function AuthPage() {
                     setOnglet('inscription');
                     setEtapeInscription(1);
                     setErreursConnexion({});
+                    setErreurGlobale(null);
                   }}
                   className="font-semibold text-[#2340F5] hover:underline"
                 >
@@ -937,6 +1036,7 @@ export function AuthPage() {
                     setOnglet('connexion');
                     setErreursConnexion({});
                     setErreursInscription({});
+                    setErreurGlobale(null);
                   }}
                   className="font-semibold text-[#2340F5] hover:underline"
                 >
@@ -1008,9 +1108,19 @@ export function AuthPage() {
 
               <button
                 type="submit"
-                className="flex min-h-[52px] w-full items-center justify-center rounded-full bg-[#2340F5] text-base font-semibold text-white"
+                disabled={enChargement}
+                className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[#2340F5] text-base font-semibold text-white disabled:cursor-wait disabled:opacity-75"
               >
-                {etapeOublie === 1 ? 'Recevoir le code par e-mail' : 'Enregistrer le mot de passe'}
+                {enChargement ? (
+                  <>
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                    <span>Traitement en cours…</span>
+                  </>
+                ) : etapeOublie === 1 ? (
+                  'Recevoir le code par e-mail'
+                ) : (
+                  'Enregistrer le mot de passe'
+                )}
               </button>
 
               <p className="border-t border-[#0A1633]/8 pt-4 text-center text-sm text-[#0A1633]/70">
@@ -1020,6 +1130,7 @@ export function AuthPage() {
                     setOnglet('connexion');
                     setEtapeOublie(1);
                     setErreursConnexion({});
+                    setErreurGlobale(null);
                   }}
                   className="font-semibold text-[#2340F5] hover:underline"
                 >

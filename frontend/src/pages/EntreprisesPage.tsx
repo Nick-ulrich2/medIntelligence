@@ -13,6 +13,7 @@ import {
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAppState } from '../context/AppStateContext';
+import { extraireErreursChamps } from '../services/api';
 import type { TypeDevis } from '../types/medassist';
 import { lienWhatsApp } from '../utils/format';
 
@@ -56,6 +57,7 @@ export function EntreprisesPage() {
 
   const [enChargement, setEnChargement] = useState(false);
   const [referenceCreee, setReferenceCreee] = useState<string | null>(null);
+  const [erreurGlobale, setErreurGlobale] = useState<string | null>(null);
   const [erreurs, setErreurs] = useState<{
     organisation?: string;
     contactNom?: string;
@@ -76,7 +78,7 @@ export function EntreprisesPage() {
     );
   };
 
-  const soumettre = (e: FormEvent) => {
+  const soumettre = async (e: FormEvent) => {
     e.preventDefault();
     const errs: typeof erreurs = {};
 
@@ -108,6 +110,7 @@ export function EntreprisesPage() {
     }
 
     setErreurs({});
+    setErreurGlobale(null);
     setEnChargement(true);
 
     const contexte =
@@ -115,8 +118,8 @@ export function EntreprisesPage() {
         ? `[${sousOption} · ${dureeEvenement}] `
         : `[${sousOption}] `;
 
-    window.setTimeout(() => {
-      const devis = creerDevis({
+    try {
+      const devis = await creerDevis({
         type_demande: typeDemande,
         organisation: organisation.trim(),
         contact_nom: contactNom.trim(),
@@ -127,9 +130,28 @@ export function EntreprisesPage() {
         nombre_personnes: Math.max(1, nb),
         description: `${contexte}${description.trim()}`,
       });
-      setEnChargement(false);
       setReferenceCreee(devis.reference);
-    }, 500);
+    } catch (err) {
+      const { global, champs } = extraireErreursChamps(err, {
+        nom_contact: 'contactNom',
+        email: 'contactEmail',
+        telephone: 'contactTel',
+        date_debut: 'dateSouhaitee',
+        adresse_lieu: 'lieu',
+        quartier_precise: 'lieu',
+        nombre_participants: 'nombrePersonnes',
+        nombre_employes: 'nombrePersonnes',
+        besoin: 'description',
+      });
+      if (Object.keys(champs).length > 0) {
+        setErreurs(champs);
+      }
+      if (global) {
+        setErreurGlobale(global);
+      }
+    } finally {
+      setEnChargement(false);
+    }
   };
 
   return (
@@ -278,6 +300,15 @@ export function EntreprisesPage() {
                 </div>
               ) : (
                 <form noValidate onSubmit={soumettre} className="space-y-5">
+                  {erreurGlobale && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2.5 rounded-2xl border border-[#E2513A]/30 bg-[#E2513A]/8 px-4 py-3 text-sm font-medium text-[#B9321E]"
+                    >
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>{erreurGlobale}</span>
+                    </div>
+                  )}
                   <div>
                     <p className="text-sm font-semibold text-[#0A1633]">Type de besoin *</p>
                     <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
