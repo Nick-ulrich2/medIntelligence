@@ -61,7 +61,7 @@ export function ConfidentialitePage() {
                 <Link to="/espace" className="font-semibold text-[#2340F5] underline">
                   Espace Patient (onglet Profil & données)
                 </Link>
-                , ou en écrivant à <strong>contactmedassistplus@gmail.com</strong>.
+                , ou en écrivant à <strong>contact.medassist.plus@gmail.com</strong>.
               </p>
             </section>
           </div>

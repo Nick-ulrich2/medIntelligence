@@ -85,10 +85,11 @@ export function DoualaMapPicker({
   }, [lat, lng]);
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-[#0A1633]/10 bg-[#F3F5FA]">
+    <div className="overflow-hidden rounded-2xl border border-[#0A1633]/10 bg-[#F3F5FA]">
       <div ref={containerRef} className="h-56 w-full sm:h-64" />
-      <div className="pointer-events-none absolute bottom-3 left-3 z-[400] rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-[#0A1633] shadow-sm">
-        Douala · {quartierNom} · Touchez la carte pour ajuster le repère
+      <div className="border-t border-[#0A1633]/8 bg-white px-4 py-2 text-xs font-medium text-[#0A1633]/75">
+        <strong className="font-semibold text-[#0A1633]">Douala · {quartierNom}</strong> — Touchez
+        la carte ou déplacez l’épingle pour ajuster votre repère.
       </div>
     </div>
   );

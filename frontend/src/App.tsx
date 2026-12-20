@@ -1,10 +1,10 @@
 import { MotionConfig } from 'framer-motion';
-import { lazy, Suspense } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense, type ReactNode } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
 import { Toasts } from './components/Toasts';
-import { AppStateProvider } from './context/AppStateContext';
+import { AppStateProvider, useAppState } from './context/AppStateContext';
 import { HomePage } from './pages/HomePage';
 
 // Lazy-loading des routes secondaires pour garder le JS initial < 200 Ko compressé (contrainte Douala)
@@ -51,6 +51,42 @@ function ChargementRoute() {
   );
 }
 
+/** Exige une connexion / inscription avant toute commande ou accès aux espaces privés */
+function RouteProtegee({
+  children,
+  raison = 'action',
+  rolesAutorises,
+}: {
+  children: ReactNode;
+  raison?: 'commande' | 'espace' | 'admin' | 'action';
+  rolesAutorises?: Array<'patient' | 'coordinatrice' | 'administrateur'>;
+}) {
+  const { utilisateur } = useAppState();
+  const location = useLocation();
+
+  if (!utilisateur) {
+    return (
+      <Navigate
+        to="/connexion"
+        replace
+        state={{
+          from: `${location.pathname}${location.search}`,
+          raison,
+        }}
+      />
+    );
+  }
+
+  if (
+    rolesAutorises &&
+    !rolesAutorises.includes(utilisateur.role as 'patient' | 'coordinatrice' | 'administrateur')
+  ) {
+    return <Navigate to="/espace" replace />;
+  }
+
+  return <>{children}</>;
+}
+
 export default function App() {
   return (
     <MotionConfig reducedMotion="user">
@@ -69,9 +105,33 @@ export default function App() {
                   <Route path="/cgu" element={<CguPage />} />
                   <Route path="/confidentialite" element={<ConfidentialitePage />} />
                   <Route path="/connexion" element={<AuthPage />} />
-                  <Route path="/commander" element={<CommanderPage />} />
-                  <Route path="/espace" element={<EspacePatientPage />} />
-                  <Route path="/back-office" element={<BackOfficePage />} />
+                  <Route
+                    path="/commander"
+                    element={
+                      <RouteProtegee raison="commande">
+                        <CommanderPage />
+                      </RouteProtegee>
+                    }
+                  />
+                  <Route
+                    path="/espace"
+                    element={
+                      <RouteProtegee raison="espace">
+                        <EspacePatientPage />
+                      </RouteProtegee>
+                    }
+                  />
+                  <Route
+                    path="/back-office"
+                    element={
+                      <RouteProtegee
+                        raison="admin"
+                        rolesAutorises={['coordinatrice', 'administrateur']}
+                      >
+                        <BackOfficePage />
+                      </RouteProtegee>
+                    }
+                  />
                   <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </Suspense>

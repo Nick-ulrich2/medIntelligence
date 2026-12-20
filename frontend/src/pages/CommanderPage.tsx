@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertCircle,
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
@@ -9,6 +10,8 @@ import {
   MapPin,
   MessageCircle,
   Plus,
+  Search,
+  ShieldCheck,
   Smartphone,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -19,13 +22,32 @@ import { useAppState } from '../context/AppStateContext';
 import type { Commande, MoyenPaiement } from '../types/medassist';
 import { formatDuree, formatFCFA, LIBELLE_PAIEMENT, lienWhatsApp } from '../utils/format';
 
-const JOURS_DISPONIBLES = [
-  { iso: '2026-12-20', jour: 'Dim', num: '20' },
-  { iso: '2026-12-21', jour: 'Lun', num: '21' },
-  { iso: '2026-12-22', jour: 'Mar', num: '22' },
-  { iso: '2026-12-23', jour: 'Mer', num: '23' },
-  { iso: '2026-12-24', jour: 'Jeu', num: '24' },
-];
+function genererProchainsJours(nb = 5) {
+  const result: { iso: string; jour: string; num: string; etiquette: string }[] = [];
+  const base = new Date();
+  for (let i = 0; i < nb; i += 1) {
+    const d = new Date(base);
+    d.setDate(base.getDate() + i);
+    const iso = d.toISOString().slice(0, 10);
+    const jourCourt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short' })
+      .format(d)
+      .replace('.', '');
+    const jourCap = jourCourt.charAt(0).toUpperCase() + jourCourt.slice(1);
+    const num = String(d.getDate()).padStart(2, '0');
+    const etiquette = i === 0 ? 'Aujourd’hui' : i === 1 ? 'Demain' : jourCap;
+    result.push({ iso, jour: jourCap, num, etiquette });
+  }
+  return result;
+}
+
+function detecterOperateurCameroun(tel: string): 'mtn_momo' | 'orange_money' | null {
+  const digits = tel.replace(/\D/g, '');
+  const local = digits.startsWith('237') ? digits.slice(3) : digits;
+  if (local.length < 3) return null;
+  if (/^(67|68|65[0-4])/.test(local)) return 'mtn_momo';
+  if (/^(69|65[5-9])/.test(local)) return 'orange_money';
+  return null;
+}
 
 const CRENEAUX = [
   { id: '07:00 – 09:00', complet: true, urgentSiAujourdhui: false },
@@ -78,8 +100,17 @@ function GerbeCroixMarque() {
 
 export function CommanderPage() {
   const [searchParams] = useSearchParams();
-  const { soins, beneficiaires, ajouterBeneficiaire, quartiers, creerCommande } = useAppState();
+  const {
+    utilisateur,
+    soins,
+    beneficiaires,
+    adresses,
+    ajouterBeneficiaire,
+    quartiers,
+    creerCommande,
+  } = useAppState();
 
+  const joursDisponibles = useMemo(() => genererProchainsJours(5), []);
   const soinsVisibles = useMemo(() => soins.filter((s) => s.visible), [soins]);
   const soinInitial =
     soinsVisibles.find((s) => s.slug === searchParams.get('soin')) ?? soinsVisibles[0];
@@ -87,31 +118,50 @@ export function CommanderPage() {
   const [etape, setEtape] = useState<1 | 2 | 3 | 4>(1);
   const [direction, setDirection] = useState<1 | -1>(1);
 
-  // Étape 1 : bénéficiaire & soin
+  // Étape 1 : bénéficiaire & soin + recherche rapide
   const [beneficiaireId, setBeneficiaireId] = useState<number>(beneficiaires[0]?.id ?? 1);
   const [soinId, setSoinId] = useState<number>(soinInitial?.id ?? 1);
+  const [filtreSoin, setFiltreSoin] = useState('');
   const [ajoutProcheOuvert, setAjoutProcheOuvert] = useState(false);
   const [nouveauPrenom, setNouveauPrenom] = useState('');
   const [nouveauLien, setNouveauLien] = useState<'mere' | 'pere' | 'enfant' | 'conjoint' | 'autre'>(
     'pere',
   );
 
-  // Étape 2 : jour & créneau
-  const [dateSoin, setDateSoin] = useState(JOURS_DISPONIBLES[0].iso);
+  // Étape 2 : jour & créneau (dates dynamiques à partir d'aujourd'hui)
+  const [dateSoin, setDateSoin] = useState(joursDisponibles[0].iso);
   const [creneau, setCreneau] = useState('09:00 – 11:00');
 
-  // Étape 3 : adresse à Douala
-  const [quartierId, setQuartierId] = useState<number>(6); // Bonamoussadi par défaut
-  const [position, setPosition] = useState({ lat: 4.0882, lng: 9.7396 });
-  const [repere, setRepere] = useState('Portail bleu après la pharmacie du carrefour');
-  const [telephone, setTelephone] = useState('+237 6 99 41 20 18');
+  // Étape 3 : adresse à Douala (vide par défaut, raccourcis adresses enregistrées)
+  const quartierParam = Number(searchParams.get('quartier'));
+  const quartierInitial =
+    quartiers.find((q) => q.id === quartierParam) ??
+    quartiers.find((q) => q.id === 6) ??
+    quartiers[0];
+  const [quartierId, setQuartierId] = useState<number>(quartierInitial?.id ?? 6);
+  const [position, setPosition] = useState({
+    lat: quartierInitial?.lat ?? 4.0882,
+    lng: quartierInitial?.lng ?? 9.7396,
+  });
+  const [repere, setRepere] = useState('');
+  const [telephone, setTelephone] = useState(utilisateur?.telephone ?? '');
   const [besoin, setBesoin] = useState('');
+  const [erreursEtape3, setErreursEtape3] = useState<{ repere?: string; telephone?: string }>({});
 
   // Étape 4 : paiement & confirmation
   const [moyenPaiement, setMoyenPaiement] = useState<MoyenPaiement>('mtn_momo');
-  const [telephonePaiement, setTelephonePaiement] = useState('+237 6 77 00 11 22');
+  const [telephonePaiement, setTelephonePaiement] = useState(utilisateur?.telephone ?? '');
+  const [erreurPaiement, setErreurPaiement] = useState('');
   const [attenteMobileMoney, setAttenteMobileMoney] = useState(false);
   const [commandeConfirmee, setCommandeConfirmee] = useState<Commande | null>(null);
+
+  const soinsFiltres = useMemo(() => {
+    const q = filtreSoin.trim().toLowerCase();
+    if (!q) return soinsVisibles;
+    return soinsVisibles.filter((s) =>
+      `${s.nom} ${s.description} ${s.categorie_nom}`.toLowerCase().includes(q),
+    );
+  }, [soinsVisibles, filtreSoin]);
 
   const soinActif = soinsVisibles.find((s) => s.id === soinId) ?? soinsVisibles[0];
   const beneficiaireActif =
@@ -120,12 +170,33 @@ export function CommanderPage() {
   const quartiersDesservis = useMemo(() => quartiers.filter((q) => q.desservi), [quartiers]);
 
   const estUrgent =
-    dateSoin === JOURS_DISPONIBLES[0].iso &&
+    dateSoin === joursDisponibles[0].iso &&
     Boolean(CRENEAUX.find((c) => c.id === creneau)?.urgentSiAujourdhui);
 
-  const montantTotal = (soinActif?.prix ?? 0) + (quartierActif?.desservi ? quartierActif.frais_deplacement : 0);
+  const fraisDeplacement = quartierActif?.desservi ? quartierActif.frais_deplacement : 0;
+  const montantTotal = (soinActif?.prix ?? 0) + fraisDeplacement;
+  const operateurDetecte = detecterOperateurCameroun(telephonePaiement);
 
   const allerEtape = (cible: 1 | 2 | 3 | 4) => {
+    // Valider l'étape 3 avant de passer au paiement
+    if (etape === 3 && cible === 4) {
+      const errs: { repere?: string; telephone?: string } = {};
+      if (!repere.trim()) {
+        errs.repere = 'Indiquez un repère simple pour aider le soignant à trouver la maison.';
+      }
+      if (telephone.replace(/\D/g, '').length < 9) {
+        errs.telephone = 'Entrez un numéro joignable (ex. +237 6XX XX XX XX).';
+      }
+      if (Object.keys(errs).length > 0) {
+        setErreursEtape3(errs);
+        return;
+      }
+      setErreursEtape3({});
+      if (!telephonePaiement.trim()) {
+        setTelephonePaiement(telephone.trim());
+      }
+    }
+
     setDirection(cible >= etape ? 1 : -1);
     setEtape(cible);
   };
@@ -134,18 +205,35 @@ export function CommanderPage() {
     if (!nouveauPrenom.trim()) return;
     const b = ajouterBeneficiaire({
       prenom: nouveauPrenom.trim(),
-      nom: beneficiaireActif?.nom ?? 'Ewodo',
+      nom: beneficiaireActif?.nom ?? utilisateur?.nom ?? 'Famille',
       lien: nouveauLien,
       age: 65,
-      telephone,
+      telephone: telephone || '+237 6XX XX XX XX',
     });
     setBeneficiaireId(b.id);
     setNouveauPrenom('');
     setAjoutProcheOuvert(false);
   };
 
+  const appliquerAdresseEnregistree = (adrId: number) => {
+    const adr = adresses.find((a) => a.id === adrId);
+    if (!adr) return;
+    setQuartierId(adr.quartier_id);
+    setPosition({ lat: adr.lat, lng: adr.lng });
+    setRepere(adr.repere);
+    setErreursEtape3((prev) => ({ ...prev, repere: undefined }));
+  };
+
   const finaliserCommande = () => {
     if (!soinActif || !beneficiaireActif || !quartierActif || !quartierActif.desservi) return;
+
+    if (moyenPaiement === 'mtn_momo' || moyenPaiement === 'orange_money') {
+      if (telephonePaiement.replace(/\D/g, '').length < 9) {
+        setErreurPaiement('Entrez le numéro Mobile Money à débiter (ex. +237 6XX XX XX XX).');
+        return;
+      }
+    }
+    setErreurPaiement('');
 
     const creerEtAfficher = () => {
       const cmd = creerCommande({
@@ -155,7 +243,7 @@ export function CommanderPage() {
         creneau,
         urgence: estUrgent,
         quartier: quartierActif,
-        repere: repere.trim() || 'Précisé par téléphone',
+        repere: repere.trim(),
         telephone: telephone.trim(),
         besoin: besoin.trim(),
         moyen_paiement: moyenPaiement,
@@ -166,13 +254,13 @@ export function CommanderPage() {
 
     if (moyenPaiement === 'mtn_momo' || moyenPaiement === 'orange_money') {
       setAttenteMobileMoney(true);
-      window.setTimeout(creerEtAfficher, 2000);
+      window.setTimeout(creerEtAfficher, 2200);
     } else {
       creerEtAfficher();
     }
   };
 
-  // ÉCRAN D'ATTENTE MOBILE MONEY (Design v2 p. 9)
+  // ÉCRAN D'ATTENTE MOBILE MONEY (guidage USSD pas à pas adapté Douala)
   if (attenteMobileMoney) {
     const estMtn = moyenPaiement === 'mtn_momo';
     return (
@@ -183,20 +271,39 @@ export function CommanderPage() {
           </div>
           <span
             className={`mx-auto inline-flex rounded-2xl px-4 py-2 text-sm font-extrabold ${
-              estMtn ? 'bg-[#FFB547] text-[#0A1633]' : 'bg-[#FF6600] text-white'
+              estMtn ? 'bg-[#FFB547] text-[#0A1633]' : 'bg-[#FF6B00] text-white'
             }`}
           >
             {estMtn ? 'MTN MoMo' : 'Orange Money'}
           </span>
 
-          <div className="mx-auto my-8 h-16 w-16 animate-spin rounded-full border-4 border-[#2340F5]/20 border-t-[#2340F5]" />
+          <div className="mx-auto my-7 h-16 w-16 animate-spin rounded-full border-4 border-[#2340F5]/20 border-t-[#2340F5]" />
 
-          <h1 className="font-editorial text-3xl text-[#0A1633]">Validez sur votre téléphone</h1>
-          <p className="mt-2 text-base text-[#0A1633]/70">
-            Saisissez votre code secret sur <strong>{telephonePaiement}</strong> pour valider{' '}
-            <strong className="tabular-nums">{formatFCFA(montantTotal)}</strong> sans quitter cette
-            page.
+          <h1 className="font-editorial text-3xl text-[#0A1633]">Regardez votre téléphone</h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#0A1633]/75">
+            Une fenêtre de validation vient d’apparaître sur{' '}
+            <strong className="tabular-nums">{telephonePaiement}</strong> pour régler{' '}
+            <strong className="tabular-nums">{formatFCFA(montantTotal)}</strong>.
           </p>
+
+          <ol className="mt-5 space-y-1.5 rounded-2xl bg-[#F3F5FA] p-4 text-left text-xs text-[#0A1633]/80">
+            <li>
+              <strong className="text-[#2340F5]">1.</strong> Saisissez votre code secret sur votre
+              téléphone.
+            </li>
+            <li>
+              <strong className="text-[#2340F5]">2.</strong> Ne fermez pas cette page pendant la
+              confirmation.
+            </li>
+          </ol>
+
+          <button
+            type="button"
+            onClick={() => setAttenteMobileMoney(false)}
+            className="mt-5 text-xs font-semibold text-[#0A1633]/55 hover:text-[#0A1633] hover:underline"
+          >
+            Annuler et changer de mode de paiement
+          </button>
         </div>
       </div>
     );
@@ -216,29 +323,30 @@ export function CommanderPage() {
             Commande <span className="italic text-[#0F7A55]">confirmée</span>
           </h1>
           <p className="mt-3 text-base text-[#0A1633]/70">
-            Vous recevez un e-mail dès qu’un soignant est affecté, en général sous 30 minutes.
+            Vous recevez un e-mail dès qu’un soignant diplômé est affecté, en général sous 30
+            minutes.
           </p>
 
           <div className="mt-6 space-y-2.5 rounded-2xl bg-[#F3F5FA] p-5 text-left text-sm">
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2">
               <span className="text-[#0A1633]/60">N° de commande</span>
               <strong className="font-bold text-[#0A1633] tabular-nums">
                 {commandeConfirmee.reference}
               </strong>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2">
               <span className="text-[#0A1633]/60">Soin</span>
               <strong className="text-right font-semibold text-[#0A1633]">
                 {commandeConfirmee.soin_nom}
               </strong>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2">
               <span className="text-[#0A1633]/60">Date & créneau</span>
               <span className="font-medium text-[#0A1633] tabular-nums">
                 {commandeConfirmee.date_soin} · {commandeConfirmee.creneau}
               </span>
             </div>
-            <div className="flex items-center justify-between border-t border-[#0A1633]/8 pt-2.5">
+            <div className="flex items-center justify-between gap-2 border-t border-[#0A1633]/8 pt-2.5">
               <span className="text-[#0A1633]/60">
                 {commandeConfirmee.statut_paiement === 'paye' ? 'Payé' : 'À régler à la visite'}
               </span>
@@ -272,11 +380,10 @@ export function CommanderPage() {
     <div className="bg-ivoire-dots min-h-[80vh] py-8 sm:py-12">
       <div className="mx-auto max-w-2xl px-4">
         {/* En-tête + barre de progression */}
-        <div className="mb-6 flex items-center justify-between">
+        <div className="mb-5 flex items-center justify-between gap-3">
           <div>
             <h1 className="font-editorial text-4xl text-[#0A1633]">Commander un soin</h1>
             <p className="text-sm text-[#0A1633]/65">
-              Étape {etape} sur 4 ·{' '}
               {etape === 1
                 ? 'Pour qui et quel soin'
                 : etape === 2
@@ -291,6 +398,7 @@ export function CommanderPage() {
           </span>
         </div>
 
+        {/* Barre de progression visuelle en 4 traits */}
         <div className="mb-6 grid grid-cols-4 gap-2" aria-hidden="true">
           {[1, 2, 3, 4].map((step) => (
             <div
@@ -309,7 +417,7 @@ export function CommanderPage() {
               initial={{ opacity: 0, x: direction * 28 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: direction * -28 }}
-              transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
             >
               {/* ÉTAPE 1 : POUR QUI & QUEL SOIN */}
               {etape === 1 && (
@@ -328,9 +436,10 @@ export function CommanderPage() {
                                 ? `Papa (${b.prenom})`
                                 : b.prenom;
                         return (
-                          <button
+                          <motion.button
                             key={b.id}
                             type="button"
+                            whileTap={{ scale: 0.97 }}
                             onClick={() => setBeneficiaireId(b.id)}
                             className={`min-h-[48px] rounded-full px-5 text-sm font-semibold transition ${
                               actif
@@ -339,7 +448,7 @@ export function CommanderPage() {
                             }`}
                           >
                             {label}
-                          </button>
+                          </motion.button>
                         );
                       })}
                       <button
@@ -358,7 +467,7 @@ export function CommanderPage() {
                           value={nouveauPrenom}
                           onChange={(e) => setNouveauPrenom(e.target.value)}
                           placeholder="Prénom du proche"
-                          className="min-h-[44px] flex-1 rounded-xl border border-[#0A1633]/15 bg-white px-3 text-sm"
+                          className="min-h-[44px] flex-1 rounded-xl border border-[#0A1633]/15 bg-white px-3 text-sm text-[#0A1633] placeholder:text-[#0A1633]/40"
                         />
                         <select
                           value={nouveauLien}
@@ -388,33 +497,51 @@ export function CommanderPage() {
 
                   <div>
                     <h2 className="text-base font-bold text-[#0A1633]">Quel soin ?</h2>
-                    <div className="mt-3 max-h-80 space-y-2.5 overflow-y-auto pr-1">
-                      {soinsVisibles.map((soin) => {
-                        const choisi = soin.id === soinId;
-                        return (
-                          <button
-                            key={soin.id}
-                            type="button"
-                            onClick={() => setSoinId(soin.id)}
-                            className={`flex w-full items-center justify-between gap-4 rounded-2xl border p-4 text-left transition ${
-                              choisi
-                                ? 'border-[#2340F5] bg-[#2340F5]/6 shadow-xs'
-                                : 'border-[#0A1633]/10 bg-[#FBF8F3] hover:border-[#0A1633]/25'
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <p className="font-semibold text-[#0A1633]">{soin.nom}</p>
-                              <p className="mt-0.5 text-xs text-[#0A1633]/60">
-                                {formatDuree(soin.duree_min, soin.duree_max)}
-                                {soin.sur_ordonnance ? ' · Ordonnance requise' : ''}
-                              </p>
-                            </div>
-                            <span className="shrink-0 text-base font-bold text-[#2340F5] tabular-nums">
-                              {formatFCFA(soin.prix)}
-                            </span>
-                          </button>
-                        );
-                      })}
+                    <div className="relative mt-2.5">
+                      <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#0A1633]/45" />
+                      <input
+                        type="search"
+                        value={filtreSoin}
+                        onChange={(e) => setFiltreSoin(e.target.value)}
+                        placeholder="Chercher un soin : injection, pansement, kiné…"
+                        className="min-h-[46px] w-full rounded-2xl border border-[#0A1633]/12 bg-[#FBF8F3] py-2 pr-4 pl-10 text-sm text-[#0A1633] placeholder:text-[#0A1633]/40"
+                      />
+                    </div>
+
+                    <div className="mt-3 max-h-72 space-y-2.5 overflow-y-auto pr-1">
+                      {soinsFiltres.length === 0 ? (
+                        <p className="rounded-2xl bg-[#FBF8F3] p-4 text-center text-sm text-[#0A1633]/65">
+                          Aucun soin trouvé pour « {filtreSoin} ».
+                        </p>
+                      ) : (
+                        soinsFiltres.map((soin) => {
+                          const choisi = soin.id === soinId;
+                          return (
+                            <motion.button
+                              key={soin.id}
+                              type="button"
+                              whileTap={{ scale: 0.99 }}
+                              onClick={() => setSoinId(soin.id)}
+                              className={`flex w-full items-center justify-between gap-4 rounded-2xl border p-4 text-left transition ${
+                                choisi
+                                  ? 'border-[#2340F5] bg-[#2340F5]/6 shadow-xs'
+                                  : 'border-[#0A1633]/10 bg-[#FBF8F3] hover:border-[#0A1633]/25'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <p className="font-semibold text-[#0A1633]">{soin.nom}</p>
+                                <p className="mt-0.5 text-xs text-[#0A1633]/60">
+                                  {formatDuree(soin.duree_min, soin.duree_max)}
+                                  {soin.sur_ordonnance ? ' · Ordonnance requise' : ''}
+                                </p>
+                              </div>
+                              <span className="shrink-0 text-base font-bold text-[#2340F5] tabular-nums">
+                                {formatFCFA(soin.prix)}
+                              </span>
+                            </motion.button>
+                          );
+                        })
+                      )}
                     </div>
                   </div>
                 </div>
@@ -426,22 +553,25 @@ export function CommanderPage() {
                   <div>
                     <h2 className="text-base font-bold text-[#0A1633]">Quel jour ?</h2>
                     <div className="mt-3 grid grid-cols-5 gap-2">
-                      {JOURS_DISPONIBLES.map((j) => {
+                      {joursDisponibles.map((j) => {
                         const actif = dateSoin === j.iso;
                         return (
-                          <button
+                          <motion.button
                             key={j.iso}
                             type="button"
+                            whileTap={{ scale: 0.96 }}
                             onClick={() => setDateSoin(j.iso)}
-                            className={`flex min-h-[72px] flex-col items-center justify-center rounded-2xl border transition ${
+                            className={`flex min-h-[76px] flex-col items-center justify-center rounded-2xl border px-1 text-center transition ${
                               actif
                                 ? 'border-[#2340F5] bg-[#2340F5] text-white shadow-md shadow-[#2340F5]/25'
                                 : 'border-[#0A1633]/12 bg-[#FBF8F3] text-[#0A1633] hover:border-[#2340F5]'
                             }`}
                           >
-                            <span className="text-xs opacity-75">{j.jour}</span>
+                            <span className="text-[11px] font-medium opacity-80">
+                              {j.etiquette}
+                            </span>
                             <span className="mt-0.5 text-lg font-bold tabular-nums">{j.num}</span>
-                          </button>
+                          </motion.button>
                         );
                       })}
                     </div>
@@ -450,16 +580,17 @@ export function CommanderPage() {
                   <div>
                     <h2 className="text-base font-bold text-[#0A1633]">Quel créneau ?</h2>
                     <p className="text-xs text-[#0A1633]/60">
-                      Les créneaux complets restent visibles et barrés pour plus de clarté.
+                      Les créneaux déjà complets sont grisés et barrés.
                     </p>
                     <div className="mt-3 grid grid-cols-2 gap-3">
                       {CRENEAUX.map((c) => {
                         const actif = creneau === c.id && !c.complet;
                         return (
-                          <button
+                          <motion.button
                             key={c.id}
                             type="button"
                             disabled={c.complet}
+                            whileTap={c.complet ? undefined : { scale: 0.97 }}
                             onClick={() => setCreneau(c.id)}
                             className={`min-h-[52px] rounded-2xl border px-3 text-sm font-semibold tabular-nums transition ${
                               c.complet
@@ -470,19 +601,18 @@ export function CommanderPage() {
                             }`}
                           >
                             {c.id}
-                          </button>
+                          </motion.button>
                         );
                       })}
                     </div>
                   </div>
 
-                  {/* Critère d'acceptation US-109 : créneau < 2 h */}
                   {estUrgent && (
                     <div className="flex items-start gap-3 rounded-2xl bg-[#FFB547]/20 p-4 text-sm text-[#7A4B00]">
                       <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
                       <span>
                         <strong>Créneau rapide (&lt; 2 h) :</strong> votre demande sera traitée en
-                        urgence si un soignant est disponible dans votre secteur.
+                        priorité si un soignant est disponible dans votre secteur.
                       </span>
                     </div>
                   )}
@@ -492,6 +622,28 @@ export function CommanderPage() {
               {/* ÉTAPE 3 : ADRESSE À DOUALA + CARTE LEAFLET */}
               {etape === 3 && (
                 <div className="space-y-5">
+                  {/* Raccourcis adresses enregistrées pour éviter de tout retaper */}
+                  {adresses.length > 0 && (
+                    <div>
+                      <p className="text-xs font-semibold text-[#0A1633]/60">
+                        Utiliser une adresse déjà enregistrée :
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {adresses.map((a) => (
+                          <button
+                            key={a.id}
+                            type="button"
+                            onClick={() => appliquerAdresseEnregistree(a.id)}
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#0A1633]/12 bg-[#FBF8F3] px-3.5 text-xs font-semibold text-[#0A1633] transition hover:border-[#2340F5] hover:text-[#2340F5]"
+                          >
+                            <MapPin className="h-3.5 w-3.5 text-[#2340F5]" />
+                            {a.libelle} · {a.quartier_nom}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <DoualaMapPicker
                     lat={position.lat}
                     lng={position.lng}
@@ -500,7 +652,9 @@ export function CommanderPage() {
                   />
 
                   <label className="block">
-                    <span className="text-sm font-semibold text-[#0A1633]">Quartier à Douala *</span>
+                    <span className="text-sm font-semibold text-[#0A1633]">
+                      Quartier à Douala *
+                    </span>
                     <select
                       value={quartierId}
                       onChange={(e) => {
@@ -536,7 +690,6 @@ export function CommanderPage() {
                     </select>
                   </label>
 
-                  {/* Critère d'acceptation US-109 : adresse hors des quartiers desservis */}
                   {!quartierActif.desservi ? (
                     <div
                       role="alert"
@@ -586,24 +739,59 @@ export function CommanderPage() {
                         <input
                           required
                           value={repere}
-                          onChange={(e) => setRepere(e.target.value)}
-                          placeholder="Ex. Portail bleu après la pharmacie"
-                          className="mt-1.5 min-h-[48px] w-full rounded-2xl border border-[#2340F5]/45 bg-[#FBF8F3] px-4 text-base"
+                          aria-invalid={Boolean(erreursEtape3.repere)}
+                          onChange={(e) => {
+                            setRepere(e.target.value);
+                            if (erreursEtape3.repere) {
+                              setErreursEtape3((p) => ({ ...p, repere: undefined }));
+                            }
+                          }}
+                          placeholder="ex. Portail bleu après la pharmacie du carrefour"
+                          className={`mt-1.5 min-h-[48px] w-full rounded-2xl border bg-[#FBF8F3] px-4 text-base text-[#0A1633] placeholder:text-[#0A1633]/40 ${
+                            erreursEtape3.repere ? 'border-[#E2513A]' : 'border-[#2340F5]/45'
+                          }`}
                         />
+                        {erreursEtape3.repere && (
+                          <p
+                            role="alert"
+                            className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#E2513A]"
+                          >
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                            {erreursEtape3.repere}
+                          </p>
+                        )}
                       </label>
 
                       <div className="grid gap-4 sm:grid-cols-2">
                         <label className="block">
                           <span className="text-sm font-semibold text-[#0A1633]">
-                            Téléphone joignable *
+                            Téléphone joignable (+237) *
                           </span>
                           <input
                             required
                             type="tel"
                             value={telephone}
-                            onChange={(e) => setTelephone(e.target.value)}
-                            className="mt-1.5 min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base tabular-nums"
+                            aria-invalid={Boolean(erreursEtape3.telephone)}
+                            onChange={(e) => {
+                              setTelephone(e.target.value);
+                              if (erreursEtape3.telephone) {
+                                setErreursEtape3((p) => ({ ...p, telephone: undefined }));
+                              }
+                            }}
+                            placeholder="+237 6XX XX XX XX"
+                            className={`mt-1.5 min-h-[48px] w-full rounded-2xl border bg-[#FBF8F3] px-4 text-base text-[#0A1633] placeholder:text-[#0A1633]/40 tabular-nums ${
+                              erreursEtape3.telephone ? 'border-[#E2513A]' : 'border-[#0A1633]/15'
+                            }`}
                           />
+                          {erreursEtape3.telephone && (
+                            <p
+                              role="alert"
+                              className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#E2513A]"
+                            >
+                              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                              {erreursEtape3.telephone}
+                            </p>
+                          )}
                         </label>
                         <label className="block">
                           <span className="text-sm font-semibold text-[#0A1633]">
@@ -613,7 +801,7 @@ export function CommanderPage() {
                             value={besoin}
                             onChange={(e) => setBesoin(e.target.value)}
                             placeholder="Allergies, étage, ordonnance…"
-                            className="mt-1.5 min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base"
+                            className="mt-1.5 min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base text-[#0A1633] placeholder:text-[#0A1633]/40"
                           />
                         </label>
                       </div>
@@ -622,31 +810,43 @@ export function CommanderPage() {
                 </div>
               )}
 
-              {/* ÉTAPE 4 : RÉCAPITULATIF & PAIEMENT */}
+              {/* ÉTAPE 4 : RÉCAPITULATIF DÉTAILLÉ & PAIEMENT */}
               {etape === 4 && (
                 <div className="space-y-6">
                   <div className="space-y-2 rounded-2xl bg-[#F3F5FA] p-5 text-sm">
-                    <div className="flex justify-between">
+                    <div className="flex justify-between gap-2">
                       <span className="text-[#0A1633]/65">Bénéficiaire</span>
                       <strong className="text-[#0A1633]">
                         {beneficiaireActif.prenom} {beneficiaireActif.nom}
                       </strong>
                     </div>
-                    <div className="flex justify-between">
+                    <div className="flex justify-between gap-2">
                       <span className="text-[#0A1633]/65">Soin</span>
                       <strong className="text-right text-[#0A1633]">{soinActif.nom}</strong>
                     </div>
-                    <div className="flex justify-between">
+                    <div className="flex justify-between gap-2">
                       <span className="text-[#0A1633]/65">Quand</span>
                       <span className="font-medium text-[#0A1633] tabular-nums">
                         {dateSoin} · {creneau}
                       </span>
                     </div>
-                    <div className="flex justify-between">
+                    <div className="flex justify-between gap-2">
                       <span className="text-[#0A1633]/65">Lieu</span>
                       <span className="text-right font-medium text-[#0A1633]">
                         {quartierActif.nom} — {repere}
                       </span>
+                    </div>
+                    <div className="space-y-1 border-t border-[#0A1633]/10 pt-2.5 text-xs text-[#0A1633]/70">
+                      <div className="flex justify-between tabular-nums">
+                        <span>Tarif du soin</span>
+                        <span>{formatFCFA(soinActif.prix)}</span>
+                      </div>
+                      <div className="flex justify-between tabular-nums">
+                        <span>Déplacement ({quartierActif.nom})</span>
+                        <span>
+                          {fraisDeplacement === 0 ? 'Inclus' : `+${formatFCFA(fraisDeplacement)}`}
+                        </span>
+                      </div>
                     </div>
                     <div className="flex justify-between border-t border-[#0A1633]/10 pt-2.5 text-base font-bold text-[#0A1633]">
                       <span>Total à régler</span>
@@ -664,68 +864,127 @@ export function CommanderPage() {
                           {
                             id: 'mtn_momo',
                             label: 'MTN MoMo',
-                            desc: 'Validation USSD sur votre téléphone',
+                            desc: 'Validation rapide sur votre téléphone',
+                            badgeBg: 'bg-[#FFB547] text-[#0A1633]',
+                            badgeTxt: 'MTN',
                             icone: Smartphone,
                           },
                           {
                             id: 'orange_money',
                             label: 'Orange Money',
-                            desc: 'Validation rapide par code secret',
+                            desc: 'Validation par code secret',
+                            badgeBg: 'bg-[#FF6B00] text-white',
+                            badgeTxt: 'OM',
                             icone: Smartphone,
                           },
                           {
                             id: 'a_la_visite',
                             label: 'Paiement à la visite',
-                            desc: 'Statut « à encaisser » · espèces ou MoMo',
+                            desc: 'En espèces lors du passage du soignant',
+                            badgeBg: 'bg-[#0F7A55]/15 text-[#0F7A55]',
+                            badgeTxt: 'Cash',
                             icone: Banknote,
-                          },
-                          {
-                            id: 'carte',
-                            label: 'Carte bancaire',
-                            desc: 'Visa / Mastercard sécurisée',
-                            icone: CreditCard,
                           },
                         ] as const
                       ).map((opt) => {
                         const actif = moyenPaiement === opt.id;
                         return (
-                          <button
+                          <motion.button
                             key={opt.id}
                             type="button"
-                            onClick={() => setMoyenPaiement(opt.id)}
+                            whileTap={{ scale: 0.98 }}
+                            onClick={() => {
+                              setMoyenPaiement(opt.id);
+                              setErreurPaiement('');
+                            }}
                             className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition ${
                               actif
-                                ? 'border-[#2340F5] bg-[#2340F5]/6'
-                                : 'border-[#0A1633]/12 bg-[#FBF8F3]'
+                                ? 'border-[#2340F5] bg-[#2340F5]/6 shadow-2xs'
+                                : 'border-[#0A1633]/12 bg-[#FBF8F3] hover:border-[#0A1633]/25'
                             }`}
                           >
-                            <opt.icone
-                              className={`mt-0.5 h-5 w-5 shrink-0 ${
-                                actif ? 'text-[#2340F5]' : 'text-[#0A1633]/55'
-                              }`}
-                            />
+                            <span
+                              className={`mt-0.5 rounded-lg px-2 py-1 text-[11px] font-extrabold ${opt.badgeBg}`}
+                            >
+                              {opt.badgeTxt}
+                            </span>
                             <div>
                               <p className="font-semibold text-[#0A1633]">{opt.label}</p>
                               <p className="text-xs text-[#0A1633]/60">{opt.desc}</p>
                             </div>
-                          </button>
+                          </motion.button>
                         );
                       })}
+
+                      {/* Carte bancaire grisée avec infobulle (cohérent avec Google sur /connexion) */}
+                      <div className="group relative">
+                        <button
+                          type="button"
+                          disabled
+                          aria-disabled="true"
+                          title="Pas encore disponible"
+                          className="flex w-full cursor-not-allowed items-start gap-3 rounded-2xl border border-[#0A1633]/10 bg-[#F3F5FA] p-4 text-left opacity-60 grayscale"
+                        >
+                          <CreditCard className="mt-0.5 h-5 w-5 shrink-0 text-[#0A1633]/45" />
+                          <div>
+                            <p className="font-semibold text-[#0A1633]/65">Carte bancaire</p>
+                            <p className="text-xs text-[#0A1633]/50">Bientôt disponible</p>
+                          </div>
+                        </button>
+                        <span
+                          role="tooltip"
+                          className="pointer-events-none absolute -top-9 left-1/2 z-10 -translate-x-1/2 rounded-full bg-[#0A1633] px-3 py-1 text-xs font-semibold whitespace-nowrap text-white opacity-0 shadow-md transition-opacity duration-200 group-hover:opacity-100"
+                        >
+                          Pas encore disponible
+                        </span>
+                      </div>
                     </div>
 
                     {(moyenPaiement === 'mtn_momo' || moyenPaiement === 'orange_money') && (
                       <label className="mt-4 block">
-                        <span className="text-sm font-medium text-[#0A1633]">
-                          Numéro Mobile Money à débiter
-                        </span>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-sm font-medium text-[#0A1633]">
+                            Numéro Mobile Money à débiter *
+                          </span>
+                          {operateurDetecte && (
+                            <span className="text-xs font-semibold text-[#0F7A55]">
+                              Réseau détecté :{' '}
+                              {operateurDetecte === 'mtn_momo' ? 'MTN Cameroun' : 'Orange Cameroun'}
+                            </span>
+                          )}
+                        </div>
                         <input
                           type="tel"
                           value={telephonePaiement}
-                          onChange={(e) => setTelephonePaiement(e.target.value)}
-                          className="mt-1.5 min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base tabular-nums"
+                          aria-invalid={Boolean(erreurPaiement)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setTelephonePaiement(val);
+                            setErreurPaiement('');
+                            const detecte = detecterOperateurCameroun(val);
+                            if (detecte) setMoyenPaiement(detecte);
+                          }}
+                          placeholder="+237 6XX XX XX XX"
+                          className={`mt-1.5 min-h-[48px] w-full rounded-2xl border bg-[#FBF8F3] px-4 text-base text-[#0A1633] placeholder:text-[#0A1633]/40 tabular-nums ${
+                            erreurPaiement ? 'border-[#E2513A]' : 'border-[#0A1633]/15'
+                          }`}
                         />
+                        {erreurPaiement && (
+                          <p
+                            role="alert"
+                            className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#E2513A]"
+                          >
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                            {erreurPaiement}
+                          </p>
+                        )}
                       </label>
                     )}
+
+                    <p className="mt-4 flex items-center gap-2 text-xs text-[#0A1633]/60">
+                      <ShieldCheck className="h-4 w-4 shrink-0 text-[#0F7A55]" />
+                      Annulation gratuite avant le départ du soignant · Paiement protégé.
+                    </p>
                   </div>
                 </div>
               )}
@@ -769,6 +1028,22 @@ export function CommanderPage() {
             )}
           </div>
         </div>
+
+        {/* Aide humaine toujours accessible en 1 clic */}
+        <p className="mt-5 text-center text-xs text-[#0A1633]/60">
+          Un doute pendant la commande ?{' '}
+          <a
+            href={lienWhatsApp(
+              `Bonjour MedAssist+, j’ai besoin d’aide pour commander un soin (${soinActif?.nom ?? ''}) à Douala.`,
+            )}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 font-semibold text-[#0F7A55] hover:underline"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            Écrire sur WhatsApp
+          </a>
+        </p>
       </div>
     </div>
   );

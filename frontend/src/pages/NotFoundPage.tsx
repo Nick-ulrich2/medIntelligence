@@ -13,13 +13,21 @@ export function NotFoundPage() {
           Cette page n’existe pas ou a été déplacée. Retournez à l’accueil pour commander un soin à
           Douala.
         </p>
-        <Link
-          to="/"
-          className="mt-7 inline-flex min-h-[52px] items-center gap-2 rounded-full bg-[#2340F5] px-7 text-base font-semibold text-white"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Retour à l’accueil
-        </Link>
+        <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+          <Link
+            to="/"
+            className="inline-flex min-h-[52px] items-center gap-2 rounded-full bg-[#2340F5] px-7 text-base font-semibold text-white transition hover:bg-[#1B33CC]"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Retour à l’accueil
+          </Link>
+          <Link
+            to="/soins"
+            className="inline-flex min-h-[52px] items-center rounded-full border border-[#0A1633]/15 bg-white px-6 text-sm font-semibold text-[#0A1633] hover:bg-[#F3F5FA]"
+          >
+            Voir les soins
+          </Link>
+        </div>
       </div>
     </div>
   );

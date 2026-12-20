@@ -770,8 +770,8 @@ export const AVIS_FAMILLES = [
   {
     nom: 'Mama Rose, 74 ans',
     quartier: 'Makèpè',
-    note: 5,
-    texte: '« L’infirmier vient chaque matin pour mon insuline. Je ne vais plus à l’hôpital pour ça. »',
+    note: 4.5,
+    texte: '« L’infirmier vient chaque matin pour mon insuline. Très doux et ponctuel, je ne vais plus à l’hôpital pour ça. »',
   },
   {
     nom: 'Serge et Nadège',
@@ -780,10 +780,34 @@ export const AVIS_FAMILLES = [
     texte: '« On a commandé à 22 h pour mon père. Paul était là à 7 h, comme prévu, avec le sourire. »',
   },
   {
+    nom: 'Patrick M.',
+    quartier: 'Logpom',
+    note: 4,
+    texte: '« Prise de sang rapide à la maison avant le boulot. Petit délai de 10 min à cause de la pluie, mais prévenu à temps. »',
+  },
+  {
     nom: 'Clarisse',
     quartier: 'Akwa',
     note: 5,
     texte: '« Sur mon téléphone, je sais exactement quand le soignant arrive chez maman. Simple et rassurant. »',
+  },
+  {
+    nom: 'Dr. H. Tchoua (aidant)',
+    quartier: 'Bali',
+    note: 4.5,
+    texte: '« Compte rendu clair reçu juste après la visite pour ma mère. Paiement Orange Money validé en quelques secondes. »',
+  },
+  {
+    nom: 'Sandrine E.',
+    quartier: 'Kotto',
+    note: 4,
+    texte: '« Très bon suivi post-opératoire pour le pansement de mon mari. Service sérieux et tarif connu à l’avance. »',
+  },
+  {
+    nom: 'Jean-Paul N.',
+    quartier: 'Deïdo',
+    note: 4.5,
+    texte: '« Garde de nuit impeccable pour mon oncle. Toute la famille a pu dormir tranquille cette semaine. »',
   },
 ];
 

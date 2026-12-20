@@ -5,7 +5,7 @@ export const fr = {
     city: 'Douala, Cameroun',
     whatsappNumber: '+237698185832',
     whatsappDisplay: '+237 698 18 58 32',
-    email: 'contactmedassistplus@gmail.com',
+    email: 'contact.medassist.plus@gmail.com',
   },
   nav: {
     homeCare: 'Soins à domicile',
@@ -24,7 +24,8 @@ export const fr = {
     titlePart1: 'Des soins',
     titleAccent: 'chez vous,',
     titlePart2: 'partout à Douala.',
-    subtitlePrimary: 'Infirmiers, kinés, médecins et aides aux seniors se déplacent jusqu’à vous.',
+    subtitlePrimary:
+      'Médecins spécialistes, médecins, infirmiers, kinés, aides-soignants et aides aux seniors se déplacent jusqu’à vous.',
     subtitleSecondary: 'Vous suivez le soignant en direct et vous payez en Mobile Money ou à la visite.',
     ctaBook: 'Commander un soin',
     ctaWhatsapp: 'WhatsApp',

@@ -189,3 +189,14 @@ export interface Utilisateur {
   consentement_donnees_sante: boolean;
   consentement_date?: string;
 }
+
+export interface MessageAdmin {
+  id: number;
+  nom: string;
+  telephone: string;
+  email?: string;
+  sujet: string;
+  message: string;
+  lu: boolean;
+  cree_le: string;
+}

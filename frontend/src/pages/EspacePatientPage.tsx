@@ -1,35 +1,60 @@
 import { motion } from 'framer-motion';
 import {
+  ArrowRight,
   Calendar,
   CalendarClock,
   CreditCard,
   Download,
+  Eye,
+  EyeOff,
   Home,
   KeyRound,
+  LogOut,
   MapPin,
-  Phone,
+  MessageCircle,
   Plus,
   Receipt,
+  RotateCcw,
   ShieldCheck,
   Trash2,
   User,
   Users,
   XCircle,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { LogoMedAssist } from '../components/LogoMedAssist';
 import { useAppState } from '../context/AppStateContext';
-import { BADGE_STATUT_COMMANDE, formatFCFA, LIBELLE_PAIEMENT } from '../utils/format';
+import type { StatutCommande } from '../types/medassist';
+import { BADGE_STATUT_COMMANDE, formatFCFA, LIBELLE_PAIEMENT, lienWhatsApp } from '../utils/format';
 
 type SectionPatient = 'accueil' | 'commandes' | 'proches' | 'adresses' | 'paiements' | 'profil';
+type FiltreCommandes = 'toutes' | 'a_venir' | 'terminees' | 'annulees';
 
 const JOURS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'] as const;
 const MOMENTS = ['Matin', 'Midi', 'Nuit'] as const;
 
+function indexEtapeStatut(statut: StatutCommande): number {
+  switch (statut) {
+    case 'sans_soignant':
+      return 0;
+    case 'affectee':
+      return 0;
+    case 'en_route':
+      return 1;
+    case 'sur_place':
+      return 2;
+    case 'terminee':
+      return 3;
+    default:
+      return 0;
+  }
+}
+
 export function EspacePatientPage() {
   const {
     utilisateur,
+    soins,
     commandes,
     beneficiaires,
     adresses,
@@ -41,6 +66,7 @@ export function EspacePatientPage() {
     ajouterBeneficiaire,
     supprimerBeneficiaire,
     ajouterAdresse,
+    supprimerAdresse,
     mettreAJourProfil,
     deconnecter,
     notifier,
@@ -48,38 +74,93 @@ export function EspacePatientPage() {
   const navigate = useNavigate();
 
   const [section, setSection] = useState<SectionPatient>('accueil');
-  const [etapeLive, setEtapeLive] = useState<number>(2); // 0 Affecté, 1 En route, 2 Sur place, 3 Terminé
+  const [beneficiaireActifId, setBeneficiaireActifId] = useState<number | 'tous'>('tous');
+
+  // Filtre + confirmation d'annulation + reprogrammation des commandes
+  const [filtreCommandes, setFiltreCommandes] = useState<FiltreCommandes>('toutes');
+  const [confirmAnnulId, setConfirmAnnulId] = useState<number | null>(null);
   const [reprogId, setReprogId] = useState<number | null>(null);
-  const [reprogDate, setReprogDate] = useState('2026-12-22');
+  const [reprogDate, setReprogDate] = useState('');
   const [reprogCreneau, setReprogCreneau] = useState('09:00 – 11:00');
 
-  // Formulaire proche
+  // Formulaire proche (vide par défaut, sans valeur pré-remplie)
   const [prochePrenom, setProchePrenom] = useState('');
   const [procheNom, setProcheNom] = useState('');
-  const [procheLien, setProcheLien] = useState<'mere' | 'pere' | 'enfant' | 'conjoint' | 'autre'>('pere');
-  const [procheAge, setProcheAge] = useState('70');
+  const [procheLien, setProcheLien] = useState<'mere' | 'pere' | 'enfant' | 'conjoint' | 'autre'>(
+    'pere',
+  );
+  const [procheAge, setProcheAge] = useState('');
   const [procheAllergies, setProcheAllergies] = useState('');
 
   // Formulaire adresse
   const [adrLibelle, setAdrLibelle] = useState('');
-  const [adrQuartierId, setAdrQuartierId] = useState(6);
+  const [adrQuartierId, setAdrQuartierId] = useState(
+    quartiers.find((q) => q.desservi)?.id ?? quartiers[0]?.id ?? 1,
+  );
   const [adrRepere, setAdrRepere] = useState('');
 
-  // Profil
-  const [profilPrenom, setProfilPrenom] = useState(utilisateur?.prenom ?? 'Clarisse');
-  const [profilNom, setProfilNom] = useState(utilisateur?.nom ?? 'Ewodo');
-  const [profilTel, setProfilTel] = useState(utilisateur?.telephone ?? '+237 6 99 41 20 18');
+  // Profil & changement de mot de passe (avec icônes œil)
+  const [profilPrenom, setProfilPrenom] = useState(utilisateur?.prenom ?? '');
+  const [profilNom, setProfilNom] = useState(utilisateur?.nom ?? '');
+  const [profilTel, setProfilTel] = useState(utilisateur?.telephone ?? '');
   const [mdpActuel, setMdpActuel] = useState('');
   const [mdpNouveau, setMdpNouveau] = useState('');
   const [mdpConfirm, setMdpConfirm] = useState('');
+  const [voirMdpActuel, setVoirMdpActuel] = useState(false);
+  const [voirMdpNouveau, setVoirMdpNouveau] = useState(false);
+  const [voirMdpConfirm, setVoirMdpConfirm] = useState(false);
   const [confirmSuppression, setConfirmSuppression] = useState(false);
 
-  const prenomAffiche = utilisateur?.prenom ?? 'Clarisse';
+  const prenomAffiche = utilisateur?.prenom ?? 'Patient';
+  const aujourdhuiISO = new Date().toISOString().slice(0, 10);
+  const dateDuJour = useMemo(() => {
+    const brut = new Intl.DateTimeFormat('fr-FR', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+    }).format(new Date());
+    return brut.charAt(0).toUpperCase() + brut.slice(1);
+  }, []);
 
-  const navItems: { id: SectionPatient; label: string; icone: typeof Home }[] = [
+  const beneficiaireActif = beneficiaires.find((b) => b.id === beneficiaireActifId) ?? null;
+
+  const commandesDuProfil = useMemo(() => {
+    if (beneficiaireActifId === 'tous') return commandes;
+    return commandes.filter((c) => c.beneficiaire_id === beneficiaireActifId);
+  }, [commandes, beneficiaireActifId]);
+
+  const commandesAVenir = useMemo(
+    () =>
+      commandesDuProfil.filter(
+        (c) => c.statut !== 'terminee' && c.statut !== 'annulee',
+      ),
+    [commandesDuProfil],
+  );
+
+  const prochaineVisite = commandesAVenir[0] ?? null;
+
+  const commandesFiltrees = useMemo(() => {
+    if (filtreCommandes === 'a_venir') {
+      return commandes.filter((c) => c.statut !== 'terminee' && c.statut !== 'annulee');
+    }
+    if (filtreCommandes === 'terminees') {
+      return commandes.filter((c) => c.statut === 'terminee');
+    }
+    if (filtreCommandes === 'annulees') {
+      return commandes.filter((c) => c.statut === 'annulee');
+    }
+    return commandes;
+  }, [commandes, filtreCommandes]);
+
+  const nbCommandesActives = useMemo(
+    () => commandes.filter((c) => c.statut !== 'terminee' && c.statut !== 'annulee').length,
+    [commandes],
+  );
+
+  const navItems: { id: SectionPatient; label: string; icone: typeof Home; badge?: number }[] = [
     { id: 'accueil', label: 'Accueil', icone: Home },
-    { id: 'commandes', label: 'Commandes', icone: Calendar },
-    { id: 'proches', label: 'Mes proches', icone: Users },
+    { id: 'commandes', label: 'Commandes', icone: Calendar, badge: nbCommandesActives },
+    { id: 'proches', label: 'Mes proches', icone: Users, badge: beneficiaires.length },
     { id: 'adresses', label: 'Mes adresses', icone: MapPin },
     { id: 'paiements', label: 'Paiements', icone: CreditCard },
     { id: 'profil', label: 'Profil & données', icone: User },
@@ -90,14 +171,15 @@ export function EspacePatientPage() {
     if (!prochePrenom.trim()) return;
     ajouterBeneficiaire({
       prenom: prochePrenom.trim(),
-      nom: procheNom.trim() || profilNom,
+      nom: procheNom.trim() || profilNom || 'Famille',
       lien: procheLien,
       age: Number(procheAge) || 65,
-      telephone: profilTel,
+      telephone: profilTel || '+237 6XX XX XX XX',
       allergies: procheAllergies.trim() || undefined,
     });
     setProchePrenom('');
     setProcheNom('');
+    setProcheAge('');
     setProcheAllergies('');
   };
 
@@ -111,12 +193,17 @@ export function EspacePatientPage() {
       quartier_id: q.id,
       quartier_nom: q.nom,
       repere: adrRepere.trim(),
-      telephone: profilTel,
+      telephone: profilTel || '+237 6XX XX XX XX',
       lat: q.lat,
       lng: q.lng,
     });
     setAdrLibelle('');
     setAdrRepere('');
+  };
+
+  const handleDeconnexion = () => {
+    deconnecter();
+    navigate('/');
   };
 
   const exporterDonnees = () => {
@@ -140,15 +227,18 @@ export function EspacePatientPage() {
   const friseEtapes = ['Affecté', 'En route', 'Sur place', 'Terminé'];
 
   return (
-    <div className="min-h-[82vh] bg-[#F3F5FA]">
+    <div className="min-h-[82vh] overflow-x-hidden bg-[#F3F5FA]">
       <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-8">
         {/* Sidebar patient blanche */}
-        <aside className="lg:col-span-3">
+        <aside className="min-w-0 lg:col-span-3">
           <div className="rounded-3xl border border-[#0A1633]/8 bg-white p-4 shadow-xs">
             <div className="mb-4 hidden border-b border-[#0A1633]/8 px-2 pb-4 lg:block">
               <LogoMedAssist size="sm" subtitle="ESPACE PATIENT" />
             </div>
-            <nav aria-label="Navigation espace patient" className="flex gap-1.5 overflow-x-auto lg:flex-col">
+            <nav
+              aria-label="Navigation espace patient"
+              className="flex gap-1.5 overflow-x-auto lg:flex-col"
+            >
               {navItems.map((item) => {
                 const actif = section === item.id;
                 return (
@@ -156,121 +246,262 @@ export function EspacePatientPage() {
                     key={item.id}
                     type="button"
                     onClick={() => setSection(item.id)}
-                    className={`flex min-h-[48px] shrink-0 items-center gap-3 rounded-2xl px-4 text-sm font-semibold transition ${
+                    className={`flex min-h-[48px] shrink-0 items-center justify-between gap-3 rounded-2xl px-4 text-sm font-semibold transition ${
                       actif
                         ? 'bg-[#2340F5]/10 text-[#2340F5]'
                         : 'text-[#0A1633]/75 hover:bg-[#F3F5FA]'
                     }`}
                   >
-                    <item.icone className="h-4 w-4 shrink-0" />
-                    <span>{item.label}</span>
+                    <span className="inline-flex items-center gap-3">
+                      <item.icone className="h-4 w-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </span>
+                    {typeof item.badge === 'number' && item.badge > 0 && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${
+                          actif ? 'bg-[#2340F5] text-white' : 'bg-[#F3F5FA] text-[#0A1633]/70'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </nav>
+
+            <div className="mt-4 border-t border-[#0A1633]/8 pt-3">
+              <button
+                type="button"
+                onClick={handleDeconnexion}
+                className="flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-4 text-sm font-semibold text-[#E2513A] transition hover:bg-[#E2513A]/8"
+              >
+                <LogOut className="h-4 w-4 shrink-0" />
+                <span>Se déconnecter</span>
+              </button>
+            </div>
           </div>
         </aside>
 
         {/* Contenu principal */}
-        <main className="space-y-6 lg:col-span-9">
-          {/* En-tête éditorial personnalisé (Design v2 p. 12) */}
+        <main className="min-w-0 space-y-6 lg:col-span-9">
+          {/* En-tête éditorial personnalisé avec vraie date du jour */}
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
-              <p className="text-sm font-medium text-[#0A1633]/55">Samedi 19 décembre · Douala</p>
+              <p className="text-sm font-medium text-[#0A1633]/55">{dateDuJour} · Douala</p>
               <h1 className="mt-0.5 font-editorial text-4xl text-[#0A1633] sm:text-5xl">
                 Bonjour <span className="italic text-[#2340F5]">{prenomAffiche}</span>
               </h1>
             </div>
             <Link
               to="/commander"
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-[#2340F5] px-6 text-sm font-semibold text-white shadow-md shadow-[#2340F5]/25 hover:bg-[#1B33CC]"
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-[#2340F5] px-6 text-sm font-semibold text-white shadow-md shadow-[#2340F5]/25 transition hover:bg-[#1B33CC]"
             >
               <Plus className="h-4 w-4" />
               Commander un soin
             </Link>
           </div>
 
-          {/* SECTION ACCUEIL (Écran 05 Design v2) */}
+          {/* SECTION ACCUEIL (Standards Epic MyChart / Doctolib / Alan / One Medical / NHS App) */}
           {section === 'accueil' && (
             <>
-              {/* Grande carte de suivi en direct sur fond Nuit */}
-              <div className="relative overflow-hidden rounded-[2rem] bg-[#0A1633] p-6 text-white shadow-lg sm:p-8">
-                <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
-                  <div className="flex items-start gap-4">
-                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-[#2340F5] text-lg font-bold text-white">
-                      PN
-                    </div>
-                    <div>
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFB547] px-3 py-1 text-xs font-bold text-[#0A1633]">
-                        {friseEtapes[etapeLive]}
-                      </span>
-                      <h2 className="mt-2 font-editorial text-3xl sm:text-4xl">
-                        {etapeLive === 3
-                          ? 'Visite terminée chez Esther'
-                          : 'Paul arrive chez Esther vers 7 h 40'}
-                      </h2>
-                      <p className="mt-1 text-sm text-white/70">
-                        Injection d’insuline · Bonamoussadi · Infirmier diplômé 4,9 ★
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setEtapeLive((e) => (e + 1) % friseEtapes.length)}
-                      className="min-h-[48px] rounded-full bg-white px-5 text-sm font-semibold text-[#0A1633] transition hover:bg-[#FBF8F3]"
-                    >
-                      Avancer le statut
-                    </button>
-                    <a
-                      href="tel:+237677123456"
-                      className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-white/25 bg-white/10 px-5 text-sm font-semibold text-white hover:bg-white/20"
-                    >
-                      <Phone className="h-4 w-4" />
-                      Appeler
-                    </a>
-                  </div>
-                </div>
-
-                {/* Frise de progression Affecté -> Terminé */}
-                <div className="mt-7 grid grid-cols-4 gap-2">
-                  {friseEtapes.map((label, idx) => {
-                    const atteint = idx <= etapeLive;
-                    return (
-                      <button
-                        key={label}
-                        type="button"
-                        onClick={() => setEtapeLive(idx)}
-                        className="text-left"
-                      >
-                        <div
-                          className={`h-1.5 rounded-full transition-colors ${
-                            atteint ? 'bg-[#2340F5]' : 'bg-white/15'
-                          }`}
-                        />
-                        <span
-                          className={`mt-2 block text-xs font-medium ${
-                            atteint ? 'text-white' : 'text-white/45'
-                          }`}
-                        >
-                          {label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+              {/* Sélecteur de profil familial (Moi / Mes proches) */}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="mr-1 text-xs font-semibold text-[#0A1633]/55">
+                  Profil affiché :
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setBeneficiaireActifId('tous')}
+                  className={`min-h-[38px] rounded-full px-4 text-xs font-semibold transition ${
+                    beneficiaireActifId === 'tous'
+                      ? 'bg-[#0A1633] text-white'
+                      : 'bg-white text-[#0A1633]/75 ring-1 ring-[#0A1633]/10 hover:ring-[#2340F5]/40'
+                  }`}
+                >
+                  Toute la famille
+                </button>
+                {beneficiaires.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => setBeneficiaireActifId(b.id)}
+                    className={`min-h-[38px] rounded-full px-4 text-xs font-semibold transition ${
+                      beneficiaireActifId === b.id
+                        ? 'bg-[#2340F5] text-white'
+                        : 'bg-white text-[#0A1633]/75 ring-1 ring-[#0A1633]/10 hover:ring-[#2340F5]/40'
+                    }`}
+                  >
+                    {b.prenom} {b.lien === 'moi' ? '(Moi)' : `(${b.lien})`}
+                  </button>
+                ))}
               </div>
+
+              {/* 4 compteurs / accès rapides */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSection('commandes');
+                    setFiltreCommandes('a_venir');
+                  }}
+                  className="rounded-2xl border border-[#0A1633]/8 bg-white p-4 text-left transition hover:border-[#2340F5]/40"
+                >
+                  <p className="text-xs font-medium text-[#0A1633]/60">Visites à venir</p>
+                  <p className="mt-1 font-editorial text-3xl text-[#2340F5] tabular-nums">
+                    {commandesAVenir.length}
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSection('proches')}
+                  className="rounded-2xl border border-[#0A1633]/8 bg-white p-4 text-left transition hover:border-[#2340F5]/40"
+                >
+                  <p className="text-xs font-medium text-[#0A1633]/60">Proches suivis</p>
+                  <p className="mt-1 font-editorial text-3xl text-[#0A1633] tabular-nums">
+                    {beneficiaires.length}
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSection('adresses')}
+                  className="rounded-2xl border border-[#0A1633]/8 bg-white p-4 text-left transition hover:border-[#2340F5]/40"
+                >
+                  <p className="text-xs font-medium text-[#0A1633]/60">Adresses</p>
+                  <p className="mt-1 font-editorial text-3xl text-[#0A1633] tabular-nums">
+                    {adresses.length}
+                  </p>
+                </button>
+                <a
+                  href={lienWhatsApp(
+                    `Bonjour MedAssist+, je suis ${prenomAffiche} et j’ai besoin d’assistance depuis mon Espace Patient.`,
+                  )}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex flex-col justify-between rounded-2xl border border-[#0F7A55]/25 bg-[#0F7A55]/8 p-4 text-left transition hover:bg-[#0F7A55]/14"
+                >
+                  <p className="text-xs font-semibold text-[#0F7A55]">Besoin d’aide ?</p>
+                  <span className="mt-1 inline-flex items-center gap-1.5 text-sm font-bold text-[#0A1633]">
+                    <MessageCircle className="h-4 w-4 text-[#0F7A55]" />
+                    Coordinatrice
+                  </span>
+                </a>
+              </div>
+
+              {/* Grande carte de suivi en direct (lecture seule pour le patient) */}
+              {prochaineVisite ? (
+                <div className="relative overflow-hidden rounded-[2rem] bg-[#0A1633] p-6 text-white shadow-lg sm:p-8">
+                  <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
+                    <div className="flex items-start gap-4">
+                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-[#2340F5] text-lg font-bold text-white">
+                        {prochaineVisite.soignant_nom
+                          ? prochaineVisite.soignant_nom
+                              .split(' ')
+                              .map((p) => p[0])
+                              .join('')
+                              .slice(0, 2)
+                              .toUpperCase()
+                          : 'MA'}
+                      </div>
+                      <div>
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFB547] px-3 py-1 text-xs font-bold text-[#0A1633]">
+                          {BADGE_STATUT_COMMANDE[prochaineVisite.statut].label}
+                        </span>
+                        <h2 className="mt-2 font-editorial text-3xl sm:text-4xl">
+                          {prochaineVisite.soignant_nom
+                            ? `${prochaineVisite.soignant_nom.split(' ')[0]} · ${prochaineVisite.soin_nom}`
+                            : `${prochaineVisite.soin_nom} · affectation en cours`}
+                        </h2>
+                        <p className="mt-1 text-sm text-white/75 tabular-nums">
+                          Pour {prochaineVisite.beneficiaire_nom} · {prochaineVisite.date_soin} (
+                          {prochaineVisite.creneau}) · {prochaineVisite.quartier_nom}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setSection('commandes')}
+                        className="inline-flex min-h-[48px] items-center gap-1.5 rounded-full bg-white px-5 text-sm font-semibold text-[#0A1633] transition hover:bg-[#FBF8F3]"
+                      >
+                        Voir la commande
+                        <ArrowRight className="h-4 w-4" />
+                      </button>
+                      <a
+                        href={lienWhatsApp(
+                          `Bonjour MedAssist+, je souhaite des nouvelles de ma commande ${prochaineVisite.reference} (${prochaineVisite.soin_nom}).`,
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-white/25 bg-white/10 px-5 text-sm font-semibold text-white transition hover:bg-white/20"
+                      >
+                        <MessageCircle className="h-4 w-4 text-[#FFB547]" />
+                        Contacter l’équipe
+                      </a>
+                    </div>
+                  </div>
+
+                  {/* Frise de progression en lecture seule (mise à jour par le soignant/la coordinatrice) */}
+                  <div
+                    className="mt-7 grid grid-cols-4 gap-2"
+                    aria-label="Avancement de la visite en direct"
+                  >
+                    {friseEtapes.map((label, idx) => {
+                      const etapeCourante = indexEtapeStatut(prochaineVisite.statut);
+                      const atteint =
+                        prochaineVisite.statut !== 'sans_soignant' && idx <= etapeCourante;
+                      return (
+                        <div key={label} className="text-left">
+                          <div
+                            className={`h-1.5 rounded-full transition-colors ${
+                              atteint ? 'bg-[#2340F5]' : 'bg-white/15'
+                            }`}
+                          />
+                          <span
+                            className={`mt-2 block text-xs font-medium ${
+                              atteint ? 'text-white' : 'text-white/45'
+                            }`}
+                          >
+                            {label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col items-start justify-between gap-4 rounded-[2rem] border border-[#0A1633]/10 bg-white p-6 sm:flex-row sm:items-center sm:p-8">
+                  <div>
+                    <h2 className="font-editorial text-3xl text-[#0A1633]">
+                      Aucune visite en cours{' '}
+                      {beneficiaireActif ? `pour ${beneficiaireActif.prenom}` : 'pour le moment'}
+                    </h2>
+                    <p className="mt-1 text-sm text-[#0A1633]/65">
+                      Commandez un soin à domicile en 2 minutes : un soignant diplômé vous est
+                      affecté en général sous 30 minutes.
+                    </p>
+                  </div>
+                  <Link
+                    to="/commander"
+                    className="inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-full bg-[#2340F5] px-6 text-sm font-semibold text-white hover:bg-[#1B33CC]"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Planifier une visite
+                  </Link>
+                </div>
+              )}
 
               {/* Plan de soins de la semaine + Journal des visites */}
               <div className="grid gap-6 xl:grid-cols-12">
                 <section className="rounded-3xl border border-[#0A1633]/8 bg-white p-6 xl:col-span-7">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-lg font-bold text-[#0A1633]">
-                      Plan de soins d’Esther · cette semaine
+                      Plan de soins{' '}
+                      {beneficiaireActif ? `de ${beneficiaireActif.prenom}` : '· cette semaine'}
                     </h2>
                     <span className="text-xs font-semibold text-[#0A1633]/55 tabular-nums">
-                      120 000 F / sem.
+                      Semaine en cours
                     </span>
                   </div>
 
@@ -286,7 +517,9 @@ export function EspacePatientPage() {
                       <div className="mt-2 space-y-2">
                         {MOMENTS.map((moment, mIdx) => (
                           <div key={moment} className="grid grid-cols-8 items-center gap-2">
-                            <span className="text-xs font-semibold text-[#0A1633]/60">{moment}</span>
+                            <span className="text-xs font-semibold text-[#0A1633]/60">
+                              {moment}
+                            </span>
                             {JOURS.map((jour, jIdx) => {
                               const cell = planSoins.find(
                                 (c) => c.jour === jour && c.moment === moment,
@@ -329,7 +562,16 @@ export function EspacePatientPage() {
                 </section>
 
                 <section className="rounded-3xl border border-[#0A1633]/8 bg-white p-6 xl:col-span-5">
-                  <h2 className="text-lg font-bold text-[#0A1633]">Journal des visites</h2>
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-lg font-bold text-[#0A1633]">Journal des visites</h2>
+                    <button
+                      type="button"
+                      onClick={() => setSection('commandes')}
+                      className="text-xs font-semibold text-[#2340F5] hover:underline"
+                    >
+                      Tout voir
+                    </button>
+                  </div>
                   <div className="mt-4 space-y-4">
                     {journalVisites.map((v) => (
                       <article
@@ -367,121 +609,207 @@ export function EspacePatientPage() {
             </>
           )}
 
-          {/* SECTION COMMANDES (US-111 : historique, annuler, reprogrammer) */}
+          {/* SECTION COMMANDES (filtres + confirmation annulation + commander à nouveau) */}
           {section === 'commandes' && (
             <section className="space-y-4">
-              {commandes.map((cmd) => {
-                const badge = BADGE_STATUT_COMMANDE[cmd.statut];
-                const modifiable =
-                  cmd.statut !== 'terminee' && cmd.statut !== 'annulee' && cmd.statut !== 'sur_place';
-                return (
-                  <article
-                    key={cmd.id}
-                    className="rounded-3xl border border-[#0A1633]/8 bg-white p-5 shadow-xs"
+              {/* Filtres par statut */}
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    { id: 'toutes', label: `Toutes (${commandes.length})` },
+                    {
+                      id: 'a_venir',
+                      label: `À venir (${commandes.filter((c) => c.statut !== 'terminee' && c.statut !== 'annulee').length})`,
+                    },
+                    {
+                      id: 'terminees',
+                      label: `Terminées (${commandes.filter((c) => c.statut === 'terminee').length})`,
+                    },
+                    {
+                      id: 'annulees',
+                      label: `Annulées (${commandes.filter((c) => c.statut === 'annulee').length})`,
+                    },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setFiltreCommandes(f.id)}
+                    className={`min-h-[40px] rounded-full px-4 text-xs font-semibold transition tabular-nums ${
+                      filtreCommandes === f.id
+                        ? 'bg-[#0A1633] text-white'
+                        : 'bg-white text-[#0A1633]/75 ring-1 ring-[#0A1633]/10 hover:ring-[#2340F5]/40'
+                    }`}
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-bold text-[#0A1633]/55 tabular-nums">
-                            {cmd.reference}
-                          </span>
-                          <span
-                            className={`rounded-full px-3 py-0.5 text-xs font-semibold ${badge.bg} ${badge.text}`}
-                          >
-                            {badge.label}
-                          </span>
-                        </div>
-                        <h3 className="mt-1 text-lg font-semibold text-[#0A1633]">
-                          {cmd.soin_nom} · {cmd.beneficiaire_nom}
-                        </h3>
-                        <p className="mt-1 text-sm text-[#0A1633]/65 tabular-nums">
-                          {cmd.date_soin} · {cmd.creneau} · {cmd.quartier_nom} ({cmd.repere})
-                        </p>
-                        {cmd.soignant_nom && (
-                          <p className="mt-1 text-sm font-medium text-[#0F7A55]">
-                            Soignant : {cmd.soignant_nom} ({cmd.soignant_metier})
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              {commandesFiltrees.length === 0 ? (
+                <div className="rounded-3xl border border-[#0A1633]/8 bg-white p-10 text-center text-sm text-[#0A1633]/65">
+                  Aucune commande dans cette catégorie.
+                </div>
+              ) : (
+                commandesFiltrees.map((cmd) => {
+                  const badge = BADGE_STATUT_COMMANDE[cmd.statut];
+                  const modifiable =
+                    cmd.statut !== 'terminee' &&
+                    cmd.statut !== 'annulee' &&
+                    cmd.statut !== 'sur_place';
+                  const soinLie = soins.find((s) => s.id === cmd.soin_id);
+                  return (
+                    <article
+                      key={cmd.id}
+                      className="rounded-3xl border border-[#0A1633]/8 bg-white p-5 shadow-xs"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-bold text-[#0A1633]/55 tabular-nums">
+                              {cmd.reference}
+                            </span>
+                            <span
+                              className={`rounded-full px-3 py-0.5 text-xs font-semibold ${badge.bg} ${badge.text}`}
+                            >
+                              {badge.label}
+                            </span>
+                          </div>
+                          <h3 className="mt-1 text-lg font-semibold text-[#0A1633]">
+                            {cmd.soin_nom} · {cmd.beneficiaire_nom}
+                          </h3>
+                          <p className="mt-1 text-sm text-[#0A1633]/65 tabular-nums">
+                            {cmd.date_soin} · {cmd.creneau} · {cmd.quartier_nom} ({cmd.repere})
                           </p>
+                          {cmd.soignant_nom && (
+                            <p className="mt-1 text-sm font-medium text-[#0F7A55]">
+                              Soignant : {cmd.soignant_nom} ({cmd.soignant_metier})
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="text-right">
+                          <p className="text-lg font-bold text-[#0A1633] tabular-nums">
+                            {formatFCFA(cmd.montant_total)}
+                          </p>
+                          <p className="text-xs text-[#0A1633]/55">
+                            {LIBELLE_PAIEMENT[cmd.moyen_paiement]}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#0A1633]/8 pt-4">
+                        {modifiable ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmAnnulId(null);
+                                setReprogId(reprogId === cmd.id ? null : cmd.id);
+                                setReprogDate(cmd.date_soin);
+                                setReprogCreneau(cmd.creneau);
+                              }}
+                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#0A1633]/15 px-4 text-xs font-semibold text-[#0A1633] hover:border-[#2340F5] hover:text-[#2340F5]"
+                            >
+                              <CalendarClock className="h-4 w-4" />
+                              Reprogrammer
+                            </button>
+
+                            {confirmAnnulId === cmd.id ? (
+                              <div className="inline-flex flex-wrap items-center gap-2 rounded-full bg-[#E2513A]/10 px-3 py-1.5 text-xs font-semibold text-[#B9321E]">
+                                <span>Confirmer l’annulation ?</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    annulerCommande(cmd.id);
+                                    setConfirmAnnulId(null);
+                                  }}
+                                  className="rounded-full bg-[#E2513A] px-3 py-1 text-white"
+                                >
+                                  Oui, annuler
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmAnnulId(null)}
+                                  className="rounded-full bg-white px-3 py-1 text-[#0A1633]"
+                                >
+                                  Non
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReprogId(null);
+                                  setConfirmAnnulId(cmd.id);
+                                }}
+                                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#E2513A]/25 px-4 text-xs font-semibold text-[#E2513A] hover:bg-[#E2513A]/8"
+                              >
+                                <XCircle className="h-4 w-4" />
+                                Annuler
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <Link
+                            to={soinLie ? `/commander?soin=${soinLie.slug}` : '/commander'}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#2340F5]/25 bg-[#2340F5]/8 px-4 text-xs font-semibold text-[#2340F5] hover:bg-[#2340F5] hover:text-white"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Commander à nouveau
+                          </Link>
                         )}
                       </div>
 
-                      <div className="text-right">
-                        <p className="text-lg font-bold text-[#0A1633] tabular-nums">
-                          {formatFCFA(cmd.montant_total)}
-                        </p>
-                        <p className="text-xs text-[#0A1633]/55">
-                          {LIBELLE_PAIEMENT[cmd.moyen_paiement]}
-                        </p>
-                      </div>
-                    </div>
-
-                    {modifiable && (
-                      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#0A1633]/8 pt-4">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setReprogId(reprogId === cmd.id ? null : cmd.id);
-                            setReprogDate(cmd.date_soin);
-                            setReprogCreneau(cmd.creneau);
-                          }}
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#0A1633]/15 px-4 text-xs font-semibold text-[#0A1633] hover:border-[#2340F5] hover:text-[#2340F5]"
-                        >
-                          <CalendarClock className="h-4 w-4" />
-                          Reprogrammer
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => annulerCommande(cmd.id)}
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#E2513A]/25 px-4 text-xs font-semibold text-[#E2513A] hover:bg-[#E2513A]/8"
-                        >
-                          <XCircle className="h-4 w-4" />
-                          Annuler
-                        </button>
-                      </div>
-                    )}
-
-                    {reprogId === cmd.id && (
-                      <div className="mt-3 flex flex-wrap items-end gap-3 rounded-2xl bg-[#F3F5FA] p-4">
-                        <label className="block text-xs font-semibold">
-                          Nouvelle date
-                          <input
-                            type="date"
-                            value={reprogDate}
-                            onChange={(e) => setReprogDate(e.target.value)}
-                            className="mt-1 block min-h-[44px] rounded-xl border border-[#0A1633]/15 bg-white px-3 text-sm"
-                          />
-                        </label>
-                        <label className="block text-xs font-semibold">
-                          Nouveau créneau
-                          <select
-                            value={reprogCreneau}
-                            onChange={(e) => setReprogCreneau(e.target.value)}
-                            className="mt-1 block min-h-[44px] rounded-xl border border-[#0A1633]/15 bg-white px-3 text-sm"
+                      {reprogId === cmd.id && (
+                        <div className="mt-3 flex flex-wrap items-end gap-3 rounded-2xl bg-[#F3F5FA] p-4">
+                          <label className="block text-xs font-semibold">
+                            Nouvelle date
+                            <input
+                              type="date"
+                              min={aujourdhuiISO}
+                              value={reprogDate}
+                              onChange={(e) => setReprogDate(e.target.value)}
+                              className="mt-1 block min-h-[44px] rounded-xl border border-[#0A1633]/15 bg-white px-3 text-sm"
+                            />
+                          </label>
+                          <label className="block text-xs font-semibold">
+                            Nouveau créneau
+                            <select
+                              value={reprogCreneau}
+                              onChange={(e) => setReprogCreneau(e.target.value)}
+                              className="mt-1 block min-h-[44px] rounded-xl border border-[#0A1633]/15 bg-white px-3 text-sm"
+                            >
+                              <option value="09:00 – 11:00">09:00 – 11:00</option>
+                              <option value="11:00 – 13:00">11:00 – 13:00</option>
+                              <option value="14:00 – 16:00">14:00 – 16:00</option>
+                              <option value="18:00 – 20:00">18:00 – 20:00</option>
+                            </select>
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!reprogDate || reprogDate < aujourdhuiISO) {
+                                notifier('Choisissez une date à partir d’aujourd’hui.', 'corail');
+                                return;
+                              }
+                              reprogrammerCommande(cmd.id, reprogDate, reprogCreneau);
+                              setReprogId(null);
+                            }}
+                            className="min-h-[44px] rounded-full bg-[#2340F5] px-5 text-xs font-semibold text-white"
                           >
-                            <option value="09:00 – 11:00">09:00 – 11:00</option>
-                            <option value="11:00 – 13:00">11:00 – 13:00</option>
-                            <option value="14:00 – 16:00">14:00 – 16:00</option>
-                            <option value="18:00 – 20:00">18:00 – 20:00</option>
-                          </select>
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            reprogrammerCommande(cmd.id, reprogDate, reprogCreneau);
-                            setReprogId(null);
-                          }}
-                          className="min-h-[44px] rounded-full bg-[#2340F5] px-5 text-xs font-semibold text-white"
-                        >
-                          Valider le créneau
-                        </button>
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
+                            Valider le créneau
+                          </button>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })
+              )}
             </section>
           )}
 
-          {/* SECTION MES PROCHES (US-104) */}
+          {/* SECTION MES PROCHES */}
           {section === 'proches' && (
             <div className="grid gap-6 lg:grid-cols-12">
               <div className="space-y-3 lg:col-span-7">
@@ -534,13 +862,13 @@ export function EspacePatientPage() {
                   value={prochePrenom}
                   onChange={(e) => setProchePrenom(e.target.value)}
                   placeholder="Prénom *"
-                  className="min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base"
+                  className="min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base text-[#0A1633] placeholder:text-[#0A1633]/40"
                 />
                 <input
                   value={procheNom}
                   onChange={(e) => setProcheNom(e.target.value)}
                   placeholder="Nom"
-                  className="min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base"
+                  className="min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base text-[#0A1633] placeholder:text-[#0A1633]/40"
                 />
                 <div className="grid grid-cols-2 gap-3">
                   <select
@@ -560,21 +888,23 @@ export function EspacePatientPage() {
                   </select>
                   <input
                     type="number"
+                    min={1}
+                    max={120}
                     value={procheAge}
                     onChange={(e) => setProcheAge(e.target.value)}
-                    placeholder="Âge"
-                    className="min-h-[48px] rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base tabular-nums"
+                    placeholder="Âge (ex. 70)"
+                    className="min-h-[48px] rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base text-[#0A1633] placeholder:text-[#0A1633]/40 tabular-nums"
                   />
                 </div>
                 <input
                   value={procheAllergies}
                   onChange={(e) => setProcheAllergies(e.target.value)}
                   placeholder="Allergies connues (ex. Pénicilline)"
-                  className="min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base"
+                  className="min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base text-[#0A1633] placeholder:text-[#0A1633]/40"
                 />
                 <button
                   type="submit"
-                  className="flex min-h-[48px] w-full items-center justify-center rounded-full bg-[#2340F5] text-sm font-semibold text-white"
+                  className="flex min-h-[48px] w-full items-center justify-center rounded-full bg-[#2340F5] text-sm font-semibold text-white hover:bg-[#1B33CC]"
                 >
                   Ajouter ce bénéficiaire
                 </button>
@@ -582,21 +912,31 @@ export function EspacePatientPage() {
             </div>
           )}
 
-          {/* SECTION ADRESSES */}
+          {/* SECTION ADRESSES (avec suppression) */}
           {section === 'adresses' && (
             <div className="grid gap-6 lg:grid-cols-12">
               <div className="space-y-3 lg:col-span-7">
                 {adresses.map((a) => (
                   <div
                     key={a.id}
-                    className="rounded-3xl border border-[#0A1633]/8 bg-white p-5"
+                    className="flex items-start justify-between gap-4 rounded-3xl border border-[#0A1633]/8 bg-white p-5"
                   >
-                    <div className="flex items-center gap-2">
-                      <MapPin className="h-4 w-4 text-[#2340F5]" />
-                      <h3 className="font-semibold text-[#0A1633]">{a.libelle}</h3>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <MapPin className="h-4 w-4 text-[#2340F5]" />
+                        <h3 className="font-semibold text-[#0A1633]">{a.libelle}</h3>
+                      </div>
+                      <p className="mt-1 text-sm font-medium text-[#2340F5]">{a.quartier_nom}</p>
+                      <p className="mt-1 text-sm text-[#0A1633]/70">{a.repere}</p>
                     </div>
-                    <p className="mt-1 text-sm font-medium text-[#2340F5]">{a.quartier_nom}</p>
-                    <p className="mt-1 text-sm text-[#0A1633]/70">{a.repere}</p>
+                    <button
+                      type="button"
+                      aria-label={`Supprimer ${a.libelle}`}
+                      onClick={() => supprimerAdresse(a.id)}
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#0A1633]/45 hover:bg-[#E2513A]/10 hover:text-[#E2513A]"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
                   </div>
                 ))}
               </div>
@@ -610,7 +950,7 @@ export function EspacePatientPage() {
                   value={adrLibelle}
                   onChange={(e) => setAdrLibelle(e.target.value)}
                   placeholder="Nom (ex. Maison Papa)"
-                  className="min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base"
+                  className="min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base text-[#0A1633] placeholder:text-[#0A1633]/40"
                 />
                 <select
                   value={adrQuartierId}
@@ -630,11 +970,11 @@ export function EspacePatientPage() {
                   value={adrRepere}
                   onChange={(e) => setAdrRepere(e.target.value)}
                   placeholder="Repère (ex. Portail bleu après la pharmacie)"
-                  className="min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base"
+                  className="min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base text-[#0A1633] placeholder:text-[#0A1633]/40"
                 />
                 <button
                   type="submit"
-                  className="flex min-h-[48px] w-full items-center justify-center rounded-full bg-[#2340F5] text-sm font-semibold text-white"
+                  className="flex min-h-[48px] w-full items-center justify-center rounded-full bg-[#2340F5] text-sm font-semibold text-white hover:bg-[#1B33CC]"
                 >
                   Enregistrer l’adresse
                 </button>
@@ -688,7 +1028,7 @@ export function EspacePatientPage() {
             </section>
           )}
 
-          {/* SECTION PROFIL & DONNÉES (US-105) */}
+          {/* SECTION PROFIL & DONNÉES */}
           {section === 'profil' && (
             <div className="grid gap-6 lg:grid-cols-12">
               <form
@@ -705,7 +1045,8 @@ export function EspacePatientPage() {
                     <input
                       value={profilPrenom}
                       onChange={(e) => setProfilPrenom(e.target.value)}
-                      className="mt-1 min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base"
+                      placeholder="Votre prénom"
+                      className="mt-1 min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base text-[#0A1633] placeholder:text-[#0A1633]/40"
                     />
                   </label>
                   <label className="block text-sm font-medium">
@@ -713,21 +1054,23 @@ export function EspacePatientPage() {
                     <input
                       value={profilNom}
                       onChange={(e) => setProfilNom(e.target.value)}
-                      className="mt-1 min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base"
+                      placeholder="Votre nom"
+                      className="mt-1 min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base text-[#0A1633] placeholder:text-[#0A1633]/40"
                     />
                   </label>
                 </div>
                 <label className="block text-sm font-medium">
-                  Téléphone
+                  Téléphone (+237)
                   <input
                     value={profilTel}
                     onChange={(e) => setProfilTel(e.target.value)}
-                    className="mt-1 min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base tabular-nums"
+                    placeholder="+237 6XX XX XX XX"
+                    className="mt-1 min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base text-[#0A1633] placeholder:text-[#0A1633]/40 tabular-nums"
                   />
                 </label>
                 <button
                   type="submit"
-                  className="min-h-[48px] rounded-full bg-[#2340F5] px-6 text-sm font-semibold text-white"
+                  className="min-h-[48px] rounded-full bg-[#2340F5] px-6 text-sm font-semibold text-white hover:bg-[#1B33CC]"
                 >
                   Enregistrer mes modifications
                 </button>
@@ -736,7 +1079,9 @@ export function EspacePatientPage() {
               <div className="space-y-4 rounded-3xl border border-[#0A1633]/8 bg-white p-6 lg:col-span-5">
                 <div className="flex items-center gap-2 text-[#0F7A55]">
                   <ShieldCheck className="h-5 w-5" />
-                  <h2 className="text-lg font-bold text-[#0A1633]">Confidentialité (Loi 2024/017)</h2>
+                  <h2 className="text-lg font-bold text-[#0A1633]">
+                    Confidentialité (Loi 2024/017)
+                  </h2>
                 </div>
                 <p className="text-sm leading-relaxed text-[#0A1633]/70">
                   Consentement données de santé enregistré et daté. Vous gardez le contrôle total :
@@ -792,12 +1137,15 @@ export function EspacePatientPage() {
                 </div>
               </div>
 
-              {/* Changer mon mot de passe (US-105) */}
+              {/* Changer mon mot de passe (avec icônes œil) */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (mdpNouveau.length < 8) {
-                    notifier('Le nouveau mot de passe doit contenir au moins 8 caractères.', 'corail');
+                    notifier(
+                      'Le nouveau mot de passe doit contenir au moins 8 caractères.',
+                      'corail',
+                    );
                     return;
                   }
                   if (mdpNouveau !== mdpConfirm) {
@@ -816,32 +1164,72 @@ export function EspacePatientPage() {
                   <h2 className="text-lg font-bold text-[#0A1633]">Changer mon mot de passe</h2>
                 </div>
                 <div className="grid gap-3 md:grid-cols-3">
-                  <input
-                    required
-                    type="password"
-                    value={mdpActuel}
-                    onChange={(e) => setMdpActuel(e.target.value)}
-                    placeholder="Mot de passe actuel"
-                    className="min-h-[48px] rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base"
-                  />
-                  <input
-                    required
-                    minLength={8}
-                    type="password"
-                    value={mdpNouveau}
-                    onChange={(e) => setMdpNouveau(e.target.value)}
-                    placeholder="Nouveau mot de passe (8 car. min.)"
-                    className="min-h-[48px] rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base"
-                  />
-                  <input
-                    required
-                    minLength={8}
-                    type="password"
-                    value={mdpConfirm}
-                    onChange={(e) => setMdpConfirm(e.target.value)}
-                    placeholder="Confirmer le nouveau mot de passe"
-                    className="min-h-[48px] rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-base"
-                  />
+                  <div className="relative">
+                    <input
+                      required
+                      type={voirMdpActuel ? 'text' : 'password'}
+                      value={mdpActuel}
+                      onChange={(e) => setMdpActuel(e.target.value)}
+                      placeholder="Mot de passe actuel"
+                      className="min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] py-2.5 pr-11 pl-4 text-base text-[#0A1633] placeholder:text-[#0A1633]/40"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setVoirMdpActuel((v) => !v)}
+                      aria-label={voirMdpActuel ? 'Masquer' : 'Afficher'}
+                      className="absolute top-1/2 right-2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl text-[#0A1633]/55 hover:bg-[#0A1633]/6"
+                    >
+                      {voirMdpActuel ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+
+                  <div className="relative">
+                    <input
+                      required
+                      minLength={8}
+                      type={voirMdpNouveau ? 'text' : 'password'}
+                      value={mdpNouveau}
+                      onChange={(e) => setMdpNouveau(e.target.value)}
+                      placeholder="Nouveau mot de passe (8 car. min.)"
+                      className="min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] py-2.5 pr-11 pl-4 text-base text-[#0A1633] placeholder:text-[#0A1633]/40"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setVoirMdpNouveau((v) => !v)}
+                      aria-label={voirMdpNouveau ? 'Masquer' : 'Afficher'}
+                      className="absolute top-1/2 right-2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl text-[#0A1633]/55 hover:bg-[#0A1633]/6"
+                    >
+                      {voirMdpNouveau ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="relative">
+                    <input
+                      required
+                      minLength={8}
+                      type={voirMdpConfirm ? 'text' : 'password'}
+                      value={mdpConfirm}
+                      onChange={(e) => setMdpConfirm(e.target.value)}
+                      placeholder="Confirmer le nouveau mot de passe"
+                      className="min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] py-2.5 pr-11 pl-4 text-base text-[#0A1633] placeholder:text-[#0A1633]/40"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setVoirMdpConfirm((v) => !v)}
+                      aria-label={voirMdpConfirm ? 'Masquer' : 'Afficher'}
+                      className="absolute top-1/2 right-2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl text-[#0A1633]/55 hover:bg-[#0A1633]/6"
+                    >
+                      {voirMdpConfirm ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
                 </div>
                 <button
                   type="submit"

@@ -108,13 +108,24 @@
   animation-play-state: paused;
 }
 
+/* Carrousel lent et fluide pour les avis familles, pause au survol */
+.animate-marquee-avis {
+  animation: marquee-quartiers 58s linear infinite;
+}
+
+.animate-marquee-avis:hover,
+.animate-marquee-avis:focus-within {
+  animation-play-state: paused;
+}
+
 /* Respect prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
   .pulse-corail,
-  .animate-marquee {
+  .animate-marquee,
+  .animate-marquee-avis {
     animation: none !important;
   }
 }

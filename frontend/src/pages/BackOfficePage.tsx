@@ -2,18 +2,23 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   BarChart3,
   BriefcaseMedical,
+  CheckCircle2,
   ClipboardList,
   FileSpreadsheet,
+  LogOut,
+  Mail,
   MapPin,
   MessageCircle,
+  Phone,
   Plus,
+  Search,
   Settings2,
   Sparkles,
   Star,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Bar,
   BarChart,
@@ -36,26 +41,101 @@ import {
   lienWhatsApp,
 } from '../utils/format';
 
-type SectionBO = 'dashboard' | 'commandes' | 'devis' | 'soignants' | 'catalogue';
+type SectionBO = 'dashboard' | 'commandes' | 'devis' | 'messages' | 'soignants' | 'catalogue';
 
 export function BackOfficePage() {
   const {
+    utilisateur,
     commandes,
     soignants,
     devis,
+    messagesAdmin,
     soins,
     quartiers,
     affecterSoignant,
     changerStatutCommande,
     changerStatutDevis,
+    marquerMessageAdminLu,
     basculerVisibiliteSoin,
     mettreAJourPrixSoin,
     basculerQuartierDesservi,
+    deconnecter,
   } = useAppState();
+  const navigate = useNavigate();
 
   const [section, setSection] = useState<SectionBO>('dashboard');
   const [commandeSelectionnee, setCommandeSelectionnee] = useState<Commande | null>(null);
   const [soignantChoisiId, setSoignantChoisiId] = useState<number>(soignants[0]?.id ?? 1);
+
+  // Filtres et recherches rapides pour la coordinatrice
+  const [rechercheCmd, setRechercheCmd] = useState('');
+  const [filtreStatutCmd, setFiltreStatutCmd] = useState<'toutes' | 'sans_soignant' | 'en_cours' | 'terminee' | 'annulee'>('toutes');
+  const [rechercheSoin, setRechercheSoin] = useState('');
+  const [rechercheQuartier, setRechercheQuartier] = useState('');
+
+  useEffect(() => {
+    if (!commandeSelectionnee) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCommandeSelectionnee(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [commandeSelectionnee]);
+
+  const dateDuJour = useMemo(() => {
+    const brut = new Intl.DateTimeFormat('fr-FR', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+    }).format(new Date());
+    return brut.charAt(0).toUpperCase() + brut.slice(1);
+  }, []);
+
+  const prenomCoordinatrice = utilisateur?.prenom ?? 'Coordinatrice';
+  const quartiersActifsCount = useMemo(
+    () => quartiers.filter((q) => q.desservi).length,
+    [quartiers],
+  );
+
+  const commandesFiltrees = useMemo(() => {
+    const q = rechercheCmd.trim().toLowerCase();
+    return commandes.filter((c) => {
+      if (filtreStatutCmd === 'sans_soignant' && c.statut !== 'sans_soignant' && c.statut !== 'a_confirmer') {
+        return false;
+      }
+      if (
+        filtreStatutCmd === 'en_cours' &&
+        c.statut !== 'affectee' &&
+        c.statut !== 'en_route' &&
+        c.statut !== 'sur_place'
+      ) {
+        return false;
+      }
+      if (filtreStatutCmd === 'terminee' && c.statut !== 'terminee') return false;
+      if (filtreStatutCmd === 'annulee' && c.statut !== 'annulee') return false;
+      if (
+        q &&
+        !`${c.reference} ${c.soin_nom} ${c.beneficiaire_nom} ${c.quartier_nom}`
+          .toLowerCase()
+          .includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [commandes, rechercheCmd, filtreStatutCmd]);
+
+  const soinsFiltres = useMemo(() => {
+    const q = rechercheSoin.trim().toLowerCase();
+    if (!q) return soins;
+    return soins.filter((s) => `${s.nom} ${s.categorie_nom}`.toLowerCase().includes(q));
+  }, [soins, rechercheSoin]);
+
+  const quartiersFiltres = useMemo(() => {
+    const q = rechercheQuartier.trim().toLowerCase();
+    if (!q) return quartiers;
+    return quartiers.filter((x) => x.nom.toLowerCase().includes(q));
+  }, [quartiers, rechercheQuartier]);
 
   const sansSoignantCount = useMemo(
     () => commandes.filter((c) => c.statut === 'sans_soignant').length,
@@ -64,6 +144,10 @@ export function BackOfficePage() {
   const devisNouveauxCount = useMemo(
     () => devis.filter((d) => d.statut === 'nouvelle').length,
     [devis],
+  );
+  const messagesNonLusCount = useMemo(
+    () => messagesAdmin.filter((m) => !m.lu).length,
+    [messagesAdmin],
   );
   const chiffreAffaires7j = useMemo(
     () => 612500 + commandes.reduce((acc, c) => acc + (c.id > 105 ? c.montant_total : 0), 0),
@@ -88,15 +172,16 @@ export function BackOfficePage() {
     { id: 'dashboard', label: 'Tableau de bord', icone: BarChart3 },
     { id: 'commandes', label: 'Commandes', icone: ClipboardList, badge: sansSoignantCount },
     { id: 'devis', label: 'Devis', icone: FileSpreadsheet, badge: devisNouveauxCount },
+    { id: 'messages', label: 'Messages', icone: Mail, badge: messagesNonLusCount },
     { id: 'soignants', label: 'Soignants', icone: BriefcaseMedical, badge: soignants.length },
     { id: 'catalogue', label: 'Catalogue & quartiers', icone: Settings2 },
   ];
 
   return (
-    <div className="min-h-[85vh] bg-[#F3F5FA]">
+    <div className="min-h-[85vh] overflow-x-hidden bg-[#F3F5FA]">
       <div className="mx-auto grid max-w-[1440px] lg:grid-cols-12">
         {/* Sidebar sombre Nuit (Écran 06 Design v2) */}
-        <aside className="bg-[#0A1633] p-5 text-white lg:col-span-3 lg:min-h-[85vh] xl:col-span-2">
+        <aside className="min-w-0 bg-[#0A1633] p-5 text-white lg:col-span-3 lg:min-h-[85vh] xl:col-span-2">
           <div className="mb-6 hidden lg:block">
             <LogoMedAssist dark size="sm" subtitle="BACK-OFFICE" />
           </div>
@@ -132,15 +217,31 @@ export function BackOfficePage() {
               );
             })}
           </nav>
+
+          <div className="mt-6 border-t border-white/12 pt-4">
+            <button
+              type="button"
+              onClick={() => {
+                deconnecter();
+                navigate('/');
+              }}
+              className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-4 text-sm font-semibold text-[#FFB547] transition hover:bg-white/10"
+            >
+              <LogOut className="h-4 w-4 shrink-0" />
+              <span>Se déconnecter</span>
+            </button>
+          </div>
         </aside>
 
         {/* Zone principale Brume */}
-        <main className="space-y-6 p-4 sm:p-6 lg:col-span-9 lg:p-8 xl:col-span-10">
+        <main className="min-w-0 space-y-6 p-4 sm:p-6 lg:col-span-9 lg:p-8 xl:col-span-10">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
-              <p className="text-sm font-medium text-[#0A1633]/55">Samedi 19 décembre · Coordination Douala</p>
+              <p className="text-sm font-medium text-[#0A1633]/55">
+                {dateDuJour} · Coordination Douala
+              </p>
               <h1 className="mt-0.5 font-editorial text-4xl text-[#0A1633] sm:text-5xl">
-                Bonjour <span className="italic text-[#2340F5]">Brigitte</span>
+                Bonjour <span className="italic text-[#2340F5]">{prenomCoordinatrice}</span>
               </h1>
             </div>
             <Link
@@ -234,7 +335,9 @@ export function BackOfficePage() {
                     4,8<span className="text-lg font-medium text-[#0A1633]/45">/5</span>
                     <Star className="h-5 w-5 fill-[#FFB547] text-[#FFB547]" />
                   </p>
-                  <p className="mt-3 text-xs text-[#0A1633]/60">Douala · 11 quartiers actifs</p>
+                  <p className="mt-3 text-xs text-[#0A1633]/60 tabular-nums">
+                    Douala · {quartiersActifsCount} quartiers actifs
+                  </p>
                 </div>
               </div>
 
@@ -347,54 +450,98 @@ export function BackOfficePage() {
             </>
           )}
 
-          {/* SECTION COMMANDES COMPLÈTES */}
+          {/* SECTION COMMANDES COMPLÈTES (avec recherche et filtres) */}
           {section === 'commandes' && (
             <section className="rounded-3xl border border-[#0A1633]/8 bg-white p-6">
-              <h2 className="text-lg font-bold text-[#0A1633]">
-                Toutes les commandes ({commandes.length})
-              </h2>
-              <div className="mt-4 space-y-3">
-                {commandes.map((cmd) => (
-                  <div
-                    key={cmd.id}
-                    className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#0A1633]/8 bg-[#FBF8F3] p-4"
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                <h2 className="text-lg font-bold text-[#0A1633]">
+                  Toutes les commandes ({commandesFiltrees.length}/{commandes.length})
+                </h2>
+                <div className="relative w-full sm:w-72">
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#0A1633]/45" />
+                  <input
+                    type="search"
+                    value={rechercheCmd}
+                    onChange={(e) => setRechercheCmd(e.target.value)}
+                    placeholder="Référence, patient, quartier…"
+                    className="min-h-[42px] w-full rounded-full border border-[#0A1633]/12 bg-[#FBF8F3] py-1.5 pr-4 pl-10 text-sm text-[#0A1633] placeholder:text-[#0A1633]/45"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                {(
+                  [
+                    { id: 'toutes', label: 'Toutes' },
+                    { id: 'sans_soignant', label: 'À affecter' },
+                    { id: 'en_cours', label: 'En cours' },
+                    { id: 'terminee', label: 'Terminées' },
+                    { id: 'annulee', label: 'Annulées' },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setFiltreStatutCmd(f.id)}
+                    className={`min-h-[38px] rounded-full px-4 text-xs font-semibold transition ${
+                      filtreStatutCmd === f.id
+                        ? 'bg-[#0A1633] text-white'
+                        : 'bg-[#F3F5FA] text-[#0A1633]/75 hover:bg-[#0A1633]/10'
+                    }`}
                   >
-                    <div>
-                      <p className="font-semibold text-[#0A1633]">
-                        {cmd.reference} · {cmd.soin_nom} ({cmd.beneficiaire_nom})
-                      </p>
-                      <p className="text-xs text-[#0A1633]/65 tabular-nums">
-                        {cmd.date_soin} · {cmd.creneau} · {cmd.quartier_nom} ·{' '}
-                        {formatFCFA(cmd.montant_total)} ({LIBELLE_PAIEMENT[cmd.moyen_paiement]})
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <select
-                        aria-label={`Statut commande ${cmd.reference}`}
-                        value={cmd.statut}
-                        onChange={(e) =>
-                          changerStatutCommande(cmd.id, e.target.value as StatutCommande)
-                        }
-                        className="min-h-[42px] rounded-full border border-[#0A1633]/15 bg-white px-3 text-xs font-semibold"
-                      >
-                        <option value="sans_soignant">Sans soignant</option>
-                        <option value="a_confirmer">À confirmer</option>
-                        <option value="affectee">Affectée</option>
-                        <option value="en_route">En route</option>
-                        <option value="sur_place">Sur place</option>
-                        <option value="terminee">Terminée</option>
-                        <option value="annulee">Annulée</option>
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => ouvrirAffectation(cmd)}
-                        className="min-h-[42px] rounded-full bg-[#2340F5] px-4 text-xs font-semibold text-white"
-                      >
-                        Affecter soignant
-                      </button>
-                    </div>
-                  </div>
+                    {f.label}
+                  </button>
                 ))}
+              </div>
+
+              <div className="mt-4 space-y-3">
+                {commandesFiltrees.length === 0 ? (
+                  <p className="rounded-2xl bg-[#FBF8F3] p-6 text-center text-sm text-[#0A1633]/60">
+                    Aucune commande ne correspond à ce filtre.
+                  </p>
+                ) : (
+                  commandesFiltrees.map((cmd) => (
+                    <div
+                      key={cmd.id}
+                      className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#0A1633]/8 bg-[#FBF8F3] p-4"
+                    >
+                      <div>
+                        <p className="font-semibold text-[#0A1633]">
+                          {cmd.reference} · {cmd.soin_nom} ({cmd.beneficiaire_nom})
+                        </p>
+                        <p className="text-xs text-[#0A1633]/65 tabular-nums">
+                          {cmd.date_soin} · {cmd.creneau} · {cmd.quartier_nom} ·{' '}
+                          {formatFCFA(cmd.montant_total)} ({LIBELLE_PAIEMENT[cmd.moyen_paiement]})
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          aria-label={`Statut commande ${cmd.reference}`}
+                          value={cmd.statut}
+                          onChange={(e) =>
+                            changerStatutCommande(cmd.id, e.target.value as StatutCommande)
+                          }
+                          className="min-h-[42px] rounded-full border border-[#0A1633]/15 bg-white px-3 text-xs font-semibold"
+                        >
+                          <option value="sans_soignant">Sans soignant</option>
+                          <option value="a_confirmer">À confirmer</option>
+                          <option value="affectee">Affectée</option>
+                          <option value="en_route">En route</option>
+                          <option value="sur_place">Sur place</option>
+                          <option value="terminee">Terminée</option>
+                          <option value="annulee">Annulée</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => ouvrirAffectation(cmd)}
+                          className="min-h-[42px] rounded-full bg-[#2340F5] px-4 text-xs font-semibold text-white hover:bg-[#1B33CC]"
+                        >
+                          Affecter soignant
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </section>
           )}
@@ -437,20 +584,37 @@ export function BackOfficePage() {
                             {d.date_souhaitee} · {d.lieu} ·{' '}
                             <strong className="tabular-nums">{d.nombre_personnes}</strong> personnes
                           </p>
+                          <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#0A1633]/60 tabular-nums">
+                            <span>{d.contact_email}</span>
+                            <span>{d.contact_telephone}</span>
+                          </p>
                           <p className="mt-1.5 text-sm text-[#0A1633]/80">{d.description}</p>
                         </div>
 
-                        <select
-                          aria-label={`Statut devis ${d.reference}`}
-                          value={d.statut}
-                          onChange={(e) => changerStatutDevis(d.id, e.target.value as StatutDevis)}
-                          className="min-h-[44px] rounded-full border border-[#0A1633]/15 bg-white px-4 text-xs font-semibold"
-                        >
-                          <option value="nouvelle">Nouvelle</option>
-                          <option value="devis_envoye">Devis envoyé</option>
-                          <option value="gagnee">Gagnée</option>
-                          <option value="perdue">Perdue</option>
-                        </select>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <a
+                            href={lienWhatsApp(
+                              `Bonjour ${d.contact_nom}, suite à votre demande de devis MedAssist+ (${d.reference} pour ${d.organisation}) : `,
+                            )}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#0F7A55] px-4 text-xs font-semibold text-white hover:bg-[#0C6546]"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            WhatsApp
+                          </a>
+                          <select
+                            aria-label={`Statut devis ${d.reference}`}
+                            value={d.statut}
+                            onChange={(e) => changerStatutDevis(d.id, e.target.value as StatutDevis)}
+                            className="min-h-[44px] rounded-full border border-[#0A1633]/15 bg-white px-4 text-xs font-semibold"
+                          >
+                            <option value="nouvelle">Nouvelle</option>
+                            <option value="devis_envoye">Devis envoyé</option>
+                            <option value="gagnee">Gagnée</option>
+                            <option value="perdue">Perdue</option>
+                          </select>
+                        </div>
                       </div>
                     </article>
                   );
@@ -498,15 +662,27 @@ export function BackOfficePage() {
             </section>
           )}
 
-          {/* SECTION CATALOGUE, TARIFS & QUARTIERS (US-122) */}
+          {/* SECTION CATALOGUE, TARIFS & QUARTIERS (avec recherches rapides) */}
           {section === 'catalogue' && (
             <div className="grid gap-6 xl:grid-cols-12">
               <section className="rounded-3xl border border-[#0A1633]/8 bg-white p-6 xl:col-span-7">
-                <h2 className="text-lg font-bold text-[#0A1633]">
-                  Catalogue & tarifs ({soins.length} soins)
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-lg font-bold text-[#0A1633]">
+                    Catalogue & tarifs ({soinsFiltres.length}/{soins.length})
+                  </h2>
+                  <div className="relative w-full sm:w-56">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#0A1633]/45" />
+                    <input
+                      type="search"
+                      value={rechercheSoin}
+                      onChange={(e) => setRechercheSoin(e.target.value)}
+                      placeholder="Filtrer un soin…"
+                      className="min-h-[38px] w-full rounded-full border border-[#0A1633]/12 bg-[#FBF8F3] py-1 pr-3 pl-9 text-xs text-[#0A1633]"
+                    />
+                  </div>
+                </div>
                 <div className="mt-4 max-h-[520px] space-y-2.5 overflow-y-auto pr-1">
-                  {soins.map((s) => (
+                  {soinsFiltres.map((s) => (
                     <div
                       key={s.id}
                       className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#FBF8F3] px-4 py-3 text-sm"
@@ -542,12 +718,23 @@ export function BackOfficePage() {
               </section>
 
               <section className="rounded-3xl border border-[#0A1633]/8 bg-white p-6 xl:col-span-5">
-                <h2 className="text-lg font-bold text-[#0A1633]">
-                  Quartiers de Douala ({quartiers.filter((q) => q.desservi).length}/
-                  {quartiers.length} actifs)
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-lg font-bold text-[#0A1633]">
+                    Quartiers ({quartiersActifsCount}/{quartiers.length} actifs)
+                  </h2>
+                  <div className="relative w-full sm:w-44">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#0A1633]/45" />
+                    <input
+                      type="search"
+                      value={rechercheQuartier}
+                      onChange={(e) => setRechercheQuartier(e.target.value)}
+                      placeholder="Quartier…"
+                      className="min-h-[38px] w-full rounded-full border border-[#0A1633]/12 bg-[#FBF8F3] py-1 pr-3 pl-9 text-xs text-[#0A1633]"
+                    />
+                  </div>
+                </div>
                 <div className="mt-4 max-h-[520px] space-y-2 overflow-y-auto pr-1">
-                  {quartiers.map((q) => (
+                  {quartiersFiltres.map((q) => (
                     <div
                       key={q.id}
                       className="flex items-center justify-between rounded-2xl bg-[#FBF8F3] px-4 py-2.5 text-sm"
@@ -571,6 +758,98 @@ export function BackOfficePage() {
                   ))}
                 </div>
               </section>
+            </div>
+          )}
+
+          {/* MESSAGES DES PATIENTS & VISITEURS */}
+          {section === 'messages' && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="font-editorial text-4xl text-[#0A1633]">
+                  Messages <span className="italic text-[#2340F5]">reçus</span>
+                </h1>
+                <p className="mt-1 text-sm text-[#0A1633]/65">
+                  Demandes envoyées depuis le bouton « Demander à l’administrateur » du catalogue.
+                </p>
+              </div>
+
+              {messagesAdmin.length === 0 ? (
+                <div className="rounded-3xl border border-[#0A1633]/10 bg-white p-10 text-center text-sm text-[#0A1633]/65">
+                  Aucun message reçu pour le moment.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {messagesAdmin.map((msg) => (
+                    <article
+                      key={msg.id}
+                      className={`rounded-3xl border bg-white p-6 shadow-2xs transition ${
+                        msg.lu ? 'border-[#0A1633]/10' : 'border-[#2340F5]/40 ring-1 ring-[#2340F5]/15'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-lg font-bold text-[#0A1633]">{msg.sujet}</span>
+                            {!msg.lu ? (
+                              <span className="rounded-full bg-[#2340F5] px-2.5 py-0.5 text-xs font-bold text-white">
+                                Nouveau
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-[#0F7A55]/12 px-2.5 py-0.5 text-xs font-semibold text-[#0F7A55]">
+                                Traité
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#0A1633]/65">
+                            <strong className="font-semibold text-[#0A1633]">{msg.nom}</strong>
+                            <span className="inline-flex items-center gap-1 tabular-nums">
+                              <Phone className="h-3.5 w-3.5 text-[#2340F5]" />
+                              {msg.telephone}
+                            </span>
+                            {msg.email && <span>{msg.email}</span>}
+                            <span className="tabular-nums">
+                              {new Date(msg.cree_le).toLocaleString('fr-FR', {
+                                day: '2-digit',
+                                month: 'short',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <a
+                            href={lienWhatsApp(
+                              `Bonjour ${msg.nom}, suite à votre demande MedAssist+ (« ${msg.sujet} ») : `,
+                            )}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#0F7A55] px-4 text-xs font-semibold text-white transition hover:bg-[#0C6546]"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            Répondre WhatsApp
+                          </a>
+                          {!msg.lu && (
+                            <button
+                              type="button"
+                              onClick={() => marquerMessageAdminLu(msg.id)}
+                              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#0A1633]/15 bg-[#FBF8F3] px-4 text-xs font-semibold text-[#0A1633] transition hover:bg-[#0A1633]/8"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5 text-[#0F7A55]" />
+                              Marquer traité
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <p className="mt-4 rounded-2xl bg-[#FBF8F3] p-4 text-sm leading-relaxed text-[#0A1633]/85">
+                        {msg.message}
+                      </p>
+                    </article>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </main>
