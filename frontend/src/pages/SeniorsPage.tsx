@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAppState } from '../context/AppStateContext';
 import { formatDuree, formatFCFA, LIBELLE_METIER, lienWhatsApp } from '../utils/format';
 
@@ -71,6 +71,8 @@ const FAQ_SENIORS = [
 
 export function SeniorsPage() {
   const { soins, utilisateur, envoyerMessageAdmin } = useAppState();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [faqOuverte, setFaqOuverte] = useState<number | null>(0);
 
   // Modale "Demander un bilan / rappel gratuit"
@@ -92,8 +94,14 @@ export function SeniorsPage() {
   );
 
   const ouvrirModalBilan = (contexte = 'Pour ma mère / mon père') => {
-    setBilanNom(utilisateur ? `${utilisateur.prenom} ${utilisateur.nom}` : '');
-    setBilanTel(utilisateur?.telephone ?? '');
+    if (!utilisateur) {
+      navigate('/connexion', {
+        state: { from: `${location.pathname}${location.search}`, raison: 'action' },
+      });
+      return;
+    }
+    setBilanNom(`${utilisateur.prenom} ${utilisateur.nom}`);
+    setBilanTel(utilisateur.telephone ?? '');
     setBilanLien(contexte);
     setBilanMessage('');
     setErreursBilan({});

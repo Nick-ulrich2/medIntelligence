@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAppState } from '../context/AppStateContext';
 import type { MetierIntervenant } from '../types/medassist';
 import { formatDuree, formatFCFA, LIBELLE_METIER, lienWhatsApp } from '../utils/format';
@@ -27,6 +27,8 @@ type TriCatalogue = 'populaire' | 'prix_asc' | 'prix_desc';
 
 export function CataloguePage() {
   const { categories, soins, quartiers, utilisateur, envoyerMessageAdmin } = useAppState();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [recherche, setRecherche] = useState('');
   const [categorieId, setCategorieId] = useState<number | 'toutes'>('toutes');
   const [metier, setMetier] = useState<MetierIntervenant | 'tous'>('tous');
@@ -51,9 +53,15 @@ export function CataloguePage() {
   }>({});
 
   const ouvrirModalAdmin = () => {
-    setAdminNom(utilisateur ? `${utilisateur.prenom} ${utilisateur.nom}` : '');
-    setAdminTel(utilisateur?.telephone ?? '');
-    setAdminEmail(utilisateur?.email ?? '');
+    if (!utilisateur) {
+      navigate('/connexion', {
+        state: { from: `${location.pathname}${location.search}`, raison: 'action' },
+      });
+      return;
+    }
+    setAdminNom(`${utilisateur.prenom} ${utilisateur.nom}`);
+    setAdminTel(utilisateur.telephone ?? '');
+    setAdminEmail(utilisateur.email ?? '');
     setAdminSujet(recherche.trim() ? `Demande sur : ${recherche.trim()}` : '');
     setAdminMessage('');
     setErreursAdmin({});

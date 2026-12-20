@@ -13,7 +13,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LogoMedAssist } from '../components/LogoMedAssist';
 import { useAppState } from '../context/AppStateContext';
 import { lienWhatsApp } from '../utils/format';
@@ -79,6 +79,13 @@ function BoutonGoogleInactif() {
 export function AuthPage() {
   const { connecter, inscrire, notifier } = useAppState();
   const navigate = useNavigate();
+  const location = useLocation();
+  const etatRedirection = location.state as {
+    from?: string;
+    raison?: 'commande' | 'espace' | 'admin' | 'action';
+  } | null;
+  const destinationApresAuth = etatRedirection?.from;
+  const raisonRedirection = etatRedirection?.raison;
 
   const [onglet, setOnglet] = useState<OngletAuth>('connexion');
   const [modeOtpConnexion, setModeOtpConnexion] = useState(false);
@@ -175,7 +182,13 @@ export function AuthPage() {
     window.setTimeout(() => {
       setEnChargement(false);
       connecter(emailPropre, cible);
-      navigate(cible === 'coordinatrice' ? '/back-office' : '/espace');
+      if (cible === 'coordinatrice') {
+        navigate('/back-office', { replace: true });
+      } else {
+        navigate(destinationApresAuth && destinationApresAuth !== '/back-office' ? destinationApresAuth : '/espace', {
+          replace: true,
+        });
+      }
     }, 550);
   };
 
@@ -238,7 +251,12 @@ export function AuthPage() {
         email: email.trim(),
         telephone: telephone.trim(),
       });
-      navigate('/espace');
+      navigate(
+        destinationApresAuth && destinationApresAuth !== '/back-office'
+          ? destinationApresAuth
+          : '/espace',
+        { replace: true },
+      );
     }, 550);
   };
 
@@ -269,6 +287,19 @@ export function AuthPage() {
           <div className="mb-4 flex justify-center">
             <LogoMedAssist size="md" />
           </div>
+
+          {raisonRedirection && (
+            <div
+              role="status"
+              className="mb-2 rounded-2xl border border-[#2340F5]/20 bg-[#2340F5]/6 px-4 py-3 text-center text-sm font-medium text-[#0A1633]"
+            >
+              {raisonRedirection === 'commande'
+                ? 'Connectez-vous ou créez votre compte gratuit pour commander votre soin.'
+                : raisonRedirection === 'action'
+                  ? 'Connectez-vous ou créez votre compte pour envoyer votre demande.'
+                  : 'Connectez-vous pour accéder à votre espace personnel.'}
+            </div>
+          )}
 
           {/* CONNEXION */}
           {onglet === 'connexion' && (
