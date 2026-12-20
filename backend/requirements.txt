@@ -3,7 +3,7 @@ argon2-cffi-bindings==26.2.0
 asgiref==3.13.0
 attrs==26.1.0
 cffi==2.1.1
-Django==6.1.2
+Django==6.1.4
 djangorestframework==3.18.3
 djangorestframework_simplejwt==5.5.1
 drf-spectacular==0.30.0
