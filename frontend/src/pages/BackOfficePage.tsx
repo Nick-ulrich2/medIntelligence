@@ -178,10 +178,10 @@ export function BackOfficePage() {
   ];
 
   return (
-    <div className="min-h-[85vh] bg-[#F3F5FA]">
+    <div className="min-h-[85vh] overflow-x-hidden bg-[#F3F5FA]">
       <div className="mx-auto grid max-w-[1440px] lg:grid-cols-12">
         {/* Sidebar sombre Nuit (Écran 06 Design v2) */}
-        <aside className="bg-[#0A1633] p-5 text-white lg:col-span-3 lg:min-h-[85vh] xl:col-span-2">
+        <aside className="min-w-0 bg-[#0A1633] p-5 text-white lg:col-span-3 lg:min-h-[85vh] xl:col-span-2">
           <div className="mb-6 hidden lg:block">
             <LogoMedAssist dark size="sm" subtitle="BACK-OFFICE" />
           </div>
@@ -234,7 +234,7 @@ export function BackOfficePage() {
         </aside>
 
         {/* Zone principale Brume */}
-        <main className="space-y-6 p-4 sm:p-6 lg:col-span-9 lg:p-8 xl:col-span-10">
+        <main className="min-w-0 space-y-6 p-4 sm:p-6 lg:col-span-9 lg:p-8 xl:col-span-10">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
               <p className="text-sm font-medium text-[#0A1633]/55">

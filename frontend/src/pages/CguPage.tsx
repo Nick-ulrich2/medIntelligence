@@ -30,9 +30,9 @@ export function CguPage() {
               <h2 className="text-lg font-bold text-[#0A1633]">1. Objet du service</h2>
               <p className="mt-2">
                 MedAssist+ met en relation les patients, aidants et entreprises de Douala avec des
-                professionnels de santé diplômés (infirmiers, aides-soignants, kinésithérapeutes,
-                médecins et sages-femmes) pour des soins à domicile, des gardes et des couvertures
-                sanitaires.
+                professionnels de santé diplômés (médecins spécialistes, médecins, infirmiers,
+                kinésithérapeutes, sages-femmes, aides-soignants et aides aux seniors) pour des
+                soins à domicile, des gardes et des couvertures sanitaires.
               </p>
             </section>
 
@@ -41,8 +41,8 @@ export function CguPage() {
               <p className="mt-2">
                 MedAssist+ <strong>ne remplace pas les services d’urgences hospitalières</strong>. En
                 cas de détresse vitale (douleur thoracique, perte de connaissance, hémorragie grave,
-                détresse respiratoire), contactez immédiatement un service d’urgence ou rendez-vous à
-                l’hôpital le plus proche.
+                détresse respiratoire), appelez immédiatement le <strong>119 (SAMU)</strong> ou
+                rendez-vous à l’hôpital le plus proche.
               </p>
             </section>
 
@@ -50,9 +50,9 @@ export function CguPage() {
               <h2 className="text-lg font-bold text-[#0A1633]">3. Commande, tarifs et paiements</h2>
               <p className="mt-2">
                 Les tarifs en FCFA (soin + éventuels frais de déplacement selon le quartier desservi)
-                sont affichés avant validation. Le règlement s’effectue par MTN MoMo, Orange Money,
-                carte bancaire ou à la visite (« à encaisser »). Un paiement Mobile Money échoué
-                maintient la commande en attente 30 minutes avant annulation automatique.
+                sont affichés avant validation. Le règlement s’effectue par MTN MoMo, Orange Money
+                ou à la visite (« à encaisser »). Un paiement Mobile Money échoué maintient la
+                commande en attente 30 minutes avant annulation automatique.
               </p>
             </section>
 

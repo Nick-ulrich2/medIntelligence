@@ -227,10 +227,10 @@ export function EspacePatientPage() {
   const friseEtapes = ['Affecté', 'En route', 'Sur place', 'Terminé'];
 
   return (
-    <div className="min-h-[82vh] bg-[#F3F5FA]">
+    <div className="min-h-[82vh] overflow-x-hidden bg-[#F3F5FA]">
       <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-8">
         {/* Sidebar patient blanche */}
-        <aside className="lg:col-span-3">
+        <aside className="min-w-0 lg:col-span-3">
           <div className="rounded-3xl border border-[#0A1633]/8 bg-white p-4 shadow-xs">
             <div className="mb-4 hidden border-b border-[#0A1633]/8 px-2 pb-4 lg:block">
               <LogoMedAssist size="sm" subtitle="ESPACE PATIENT" />
@@ -284,7 +284,7 @@ export function EspacePatientPage() {
         </aside>
 
         {/* Contenu principal */}
-        <main className="space-y-6 lg:col-span-9">
+        <main className="min-w-0 space-y-6 lg:col-span-9">
           {/* En-tête éditorial personnalisé avec vraie date du jour */}
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>

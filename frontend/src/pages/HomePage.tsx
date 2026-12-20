@@ -394,7 +394,7 @@ export function HomePage() {
                   <select
                     value={rechercheSoinSlug}
                     onChange={(e) => setRechercheSoinSlug(e.target.value)}
-                    className="min-h-[48px] w-full appearance-none rounded-2xl border border-[#0A1633]/12 bg-[#FBF8F3] py-2.5 pr-9 pl-10 text-sm font-medium text-[#0A1633]"
+                    className="h-[48px] w-full appearance-none rounded-2xl border border-[#0A1633]/12 bg-[#FBF8F3] bg-none py-2.5 pr-9 pl-10 text-sm font-medium text-[#0A1633]"
                   >
                     {soinsVisibles.map((s) => (
                       <option key={s.id} value={s.slug}>
@@ -415,7 +415,7 @@ export function HomePage() {
                   <select
                     value={rechercheQuartierId}
                     onChange={(e) => setRechercheQuartierId(e.target.value)}
-                    className="min-h-[48px] w-full appearance-none rounded-2xl border border-[#0A1633]/12 bg-[#FBF8F3] py-2.5 pr-9 pl-10 text-sm font-medium text-[#0A1633]"
+                    className="h-[48px] w-full appearance-none rounded-2xl border border-[#0A1633]/12 bg-[#FBF8F3] bg-none py-2.5 pr-9 pl-10 text-sm font-medium text-[#0A1633]"
                   >
                     <option value="">Choisir mon quartier…</option>
                     {quartiers.map((q) => (
