@@ -191,7 +191,7 @@ export function CataloguePage() {
                 aria-label="Choisir votre quartier à Douala pour calculer le prix total"
                 value={quartierId}
                 onChange={(e) => setQuartierId(e.target.value)}
-                className="h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] py-0 pr-3 pl-9 text-sm font-medium text-[#0A1633]"
+                className="min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] py-2.5 pr-3 pl-9 text-sm font-medium text-[#0A1633]"
               >
                 <option value="">Quartier (prix total)</option>
                 {quartiers.map((q) => (
@@ -207,7 +207,7 @@ export function CataloguePage() {
                 aria-label="Filtrer par professionnel"
                 value={metier}
                 onChange={(e) => setMetier(e.target.value as MetierIntervenant | 'tous')}
-                className="h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-3.5 py-0 text-sm font-medium text-[#0A1633]"
+                className="min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] px-3.5 py-2.5 text-sm font-medium text-[#0A1633]"
               >
                 <option value="tous">Tous les professionnels</option>
                 {(Object.keys(LIBELLE_METIER) as MetierIntervenant[]).map((m) => (
@@ -224,7 +224,7 @@ export function CataloguePage() {
                 aria-label="Trier les soins"
                 value={tri}
                 onChange={(e) => setTri(e.target.value as TriCatalogue)}
-                className="h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] py-0 pr-3 pl-9 text-sm font-medium text-[#0A1633]"
+                className="min-h-[48px] w-full rounded-2xl border border-[#0A1633]/15 bg-[#FBF8F3] py-2.5 pr-3 pl-9 text-sm font-medium text-[#0A1633]"
               >
                 <option value="populaire">Populaires</option>
                 <option value="prix_asc">Prix ↑</option>
