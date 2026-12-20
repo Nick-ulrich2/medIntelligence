@@ -122,6 +122,7 @@ interface AppStateContextValue {
 
   adresses: Adresse[];
   ajouterAdresse: (a: Omit<Adresse, 'id'>) => void;
+  supprimerAdresse: (id: number) => void;
 
   commandes: Commande[];
   creerCommande: (input: NouvelleCommandeInput) => Commande;
@@ -247,6 +248,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const ajouterAdresse = (a: Omit<Adresse, 'id'>) => {
     setAdresses((prev) => [...prev, { ...a, id: Date.now() }]);
     notifier('Adresse enregistrée.', 'foret');
+  };
+
+  const supprimerAdresse = (id: number) => {
+    setAdresses((prev) => prev.filter((a) => a.id !== id));
+    notifier('Adresse supprimée.');
   };
 
   const creerCommande = (input: NouvelleCommandeInput): Commande => {
@@ -396,6 +402,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       supprimerBeneficiaire,
       adresses,
       ajouterAdresse,
+      supprimerAdresse,
       commandes,
       creerCommande,
       annulerCommande,
